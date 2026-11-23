@@ -60,6 +60,21 @@ def main() -> int:
             conferir("PCI: página do concurso", bool(ed.titulo), ed.titulo[:70])
         except Exception as e:  # noqa: BLE001
             conferir("PCI: página do concurso", False, f"{type(e).__name__}: {e}")
+        # só para acompanhar (não falha): quanto o app acha de salário, inscrição e cargos nas notícias de verdade
+        lidos = []
+        for c in abertos[:10]:
+            try:
+                lidos.append(cli.edital(c.url))
+            except Exception:  # noqa: BLE001
+                continue
+        if lidos:
+            n = len(lidos)
+            print(f"info  PCI: inscrição em {sum(bool(e.taxa_resumo) for e in lidos)} de {n} notícias; salário em "
+                  f"{sum(bool(e.salario_resumo) for e in lidos)}; cargos em {sum(bool(e.cargos) for e in lidos)}; "
+                  f"cargos com a taxa: {sum(1 for e in lidos for x in e.cargos if x['taxa'])} de {sum(len(e.cargos) for e in lidos)}")
+            for e in lidos[:10]:
+                exemplo = "; ".join(f"{x['cargo']} [{x['nivel'] or '-'}|{x['vagas'] or '-'}|{x['salario'] or '-'}|{x['taxa'] or '-'}]" for x in e.cargos[:3])
+                print(f"info    {e.titulo[:50]} | salário {e.salario_resumo or '-'} | inscrição {e.taxa_resumo or '-'} | {len(e.cargos)} cargos: {exemplo[:220]}")
 
     # 3. aba Provas: busca e arquivos de uma prova
     try:
