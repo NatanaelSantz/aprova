@@ -663,10 +663,14 @@ class App:
             if lista:
                 await abrir_edital(self, lista[0])
         elif nome == "baixar":
+            # baixa a primeira prova do PCI que a busca achou (espera a busca terminar)
             t = self._tela("provas")
-            await asyncio.sleep(1)
-            if t.itens:
-                await baixar_prova(self, t.itens[0])
+            for _ in range(40):
+                if t.resultado is not None and not t.carregando:
+                    break
+                await asyncio.sleep(0.5)
+            if t.resultado is not None and t.resultado.pci:
+                await baixar_prova(self, t.resultado.pci[0])
         elif nome == "buscar":
             self.ir("provas", termo=arg)
         elif nome == "aba":

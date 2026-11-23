@@ -10,6 +10,7 @@ import html
 from pathlib import Path
 
 import markdown
+from markdown.extensions.toc import slugify_unicode
 
 RAIZ = Path(__file__).resolve().parent.parent
 BAIXAR = "https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova.zip"
@@ -58,7 +59,7 @@ h3 { font-size: 1.3rem; margin: 30px 0 10px; }
 p, li { color: var(--tinta); }
 ul, ol { padding-left: 1.3em; }
 li { margin: 6px 0; }
-code { font-size: .9em; background: var(--azul-suave); padding: 1px 6px; border-radius: 5px; }
+code { font-size: .9em; background: var(--azul-suave); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
 pre { background: var(--folha); border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; margin: 16px 0; display: block; overflow-x: auto; }
@@ -98,7 +99,7 @@ def main() -> None:
     texto = "\n".join(linhas).replace("Um robô do GitHub confere", "Um robô confere")
     # no site, sem falar do GitHub (o guia é para quem usa o app)
     texto = texto.replace("baixa do GitHub a janela do app", "baixa da internet a janela do app").replace("o certificado do GitHub", "o certificado do site de onde ele baixa")
-    md = markdown.Markdown(extensions=["tables", "sane_lists", "toc"], extension_configs={"toc": {"toc_depth": "2"}})
+    md = markdown.Markdown(extensions=["tables", "sane_lists", "toc"], extension_configs={"toc": {"toc_depth": "2", "slugify": slugify_unicode}})
     corpo = md.convert(texto)
     indice = "\n".join(f'    <li><a href="#{t["id"]}">{html.escape(t["name"])}</a></li>' for t in md.toc_tokens[0]["children"]) if md.toc_tokens else ""
     destino = RAIZ / "docs" / "manual.html"

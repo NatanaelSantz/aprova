@@ -546,6 +546,7 @@ async def _fluxo_navegador(app, corpo: ft.Column, it: ProvaItem, arquivos: list[
     pasta = Path(app.aj["pasta_downloads"])
     inicio = time.time()
     aguardando = comp.carregando(f"Esperando os arquivos aparecerem em {pasta}…", c)
+    aguardando.controls[1].expand = True  # caminho longo (OneDrive, nome com espaço) quebra a linha em vez de sair da janela
 
     async def escolher(e):
         pdfs = await escolher_pdfs(app)

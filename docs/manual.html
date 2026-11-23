@@ -42,7 +42,7 @@ h3 { font-size: 1.3rem; margin: 30px 0 10px; }
 p, li { color: var(--tinta); }
 ul, ol { padding-left: 1.3em; }
 li { margin: 6px 0; }
-code { font-size: .9em; background: var(--azul-suave); padding: 1px 6px; border-radius: 5px; }
+code { font-size: .9em; background: var(--azul-suave); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
 pre { background: var(--folha); border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 table { width: 100%; border-collapse: collapse; font-size: .95rem; margin: 16px 0; display: block; overflow-x: auto; }
@@ -64,18 +64,18 @@ strong { font-weight: 700; }
   <nav class="indice" aria-label="Nesta página"><p>Nesta página</p><ul>
     <li><a href="#o-que-ele-faz">O que ele faz</a></li>
     <li><a href="#como-abrir-no-windows">Como abrir no Windows</a></li>
-    <li><a href="#atualizacoes">Atualizações</a></li>
+    <li><a href="#atualizações">Atualizações</a></li>
     <li><a href="#usar-no-celular">Usar no celular</a></li>
-    <li><a href="#de-onde-vem-as-provas">De onde vêm as provas</a></li>
+    <li><a href="#de-onde-vêm-as-provas">De onde vêm as provas</a></li>
     <li><a href="#atalhos-durante-a-prova-computador">Atalhos durante a prova (computador)</a></li>
     <li><a href="#marcar-pdf">Marcar PDF</a></li>
     <li><a href="#contas-login-aluno-e-administrador">Contas: login, aluno e administrador</a></li>
     <li><a href="#personagem-e-foto-de-perfil">Personagem e foto de perfil</a></li>
-    <li><a href="#grupos-de-estudo-e-forum">Grupos de estudo e fórum</a></li>
+    <li><a href="#grupos-de-estudo-e-fórum">Grupos de estudo e fórum</a></li>
     <li><a href="#ranking-comparar-com-outras-pessoas">Ranking (comparar com outras pessoas)</a></li>
     <li><a href="#ia-sem-chave-chat-ou-com-a-chave-do-claude">IA: sem chave (chat) ou com a chave do Claude</a></li>
     <li><a href="#onde-ficam-seus-dados">Onde ficam seus dados</a></li>
-    <li><a href="#se-nao-abrir-na-primeira-vez">Se não abrir na primeira vez</a></li>
+    <li><a href="#se-não-abrir-na-primeira-vez">Se não abrir na primeira vez</a></li>
     <li><a href="#limites">Limites</a></li>
   </ul></nav>
   <article>
@@ -165,7 +165,7 @@ strong { font-weight: 700; }
 <p>Se algo der errado, a janela mostra o motivo e o botão <strong>Tentar de novo</strong>. Os detalhes ficam em <code>C:\Users\&lt;você&gt;\.aprova\instalacao.log</code>.
 Se a instalação automática do Python falhar, instale o <strong>Python 3.12 ou 3.13</strong> em <a href="https://www.python.org/downloads/">python.org</a>, marque <strong>“Add python.exe to PATH”</strong> e abra o <code>.bat</code> de novo.</p>
 <p>No macOS/Linux: <code>./iniciar.sh</code> (ou <code>./iniciar.sh --web</code> para o modo navegador).</p>
-<h2 id="atualizacoes">Atualizações</h2>
+<h2 id="atualizações">Atualizações</h2>
 <p>O Aprova se atualiza sozinho:</p>
 <ol>
 <li><strong>Toda vez que abre</strong>, ele confere se saiu versão nova. Se saiu, aparece a telinha <em>Atualizando para a versão…</em> por alguns segundos e o app já abre na versão nova. Sem internet, abre normalmente a versão que você tem.</li>
@@ -187,7 +187,7 @@ Se a instalação automática do Python falhar, instale o <strong>Python 3.12 ou
 <li>O endereço tem um <strong>código de acesso</strong>: sem ele, ninguém no mesmo Wi-Fi abre o seu Aprova. O código muda cada vez que você liga o acesso.</li>
 </ul>
 <p>O celular precisa estar no mesmo Wi-Fi. Se não abrir, permita o Python no firewall do Windows em redes privadas. Para colocar um ícone na tela inicial, use “Adicionar à tela inicial” no menu do navegador do celular.</p>
-<h2 id="de-onde-vem-as-provas">De onde vêm as provas</h2>
+<h2 id="de-onde-vêm-as-provas">De onde vêm as provas</h2>
 <table>
 <thead>
 <tr>
@@ -366,7 +366,7 @@ Se a instalação automática do Python falhar, instale o <strong>Python 3.12 ou
 <li>Sem conta, o personagem fica só neste computador; quando você entra numa conta, ele vai junto. Com conta, ele também vai para outro computador em que você entrar.</li>
 <li>O servidor guarda só as escolhas do personagem (uma lista curta, sem texto livre) e a foto pequena. O administrador pode apagar uma foto imprópria em <strong>Admin → Usuários</strong>.</li>
 </ul>
-<h2 id="grupos-de-estudo-e-forum">Grupos de estudo e fórum</h2>
+<h2 id="grupos-de-estudo-e-fórum">Grupos de estudo e fórum</h2>
 <p>No menu <strong>Grupos</strong>:</p>
 <ul>
 <li><strong>Criar grupo</strong> (quem cria vira <strong>moderador</strong>) e <strong>Convidar</strong>: o botão abre o link do grupo para mandar pelo WhatsApp, Telegram, e-mail, Instagram ou TikTok (veja abaixo). Também dá para <strong>Entrar com código</strong>.</li>
@@ -438,7 +438,7 @@ Se a instalação automática do Python falhar, instale o <strong>Python 3.12 ou
 <li>No celular, a cópia vai pelo menu Compartilhar (salvar em Arquivos, Drive ou mandar para você mesmo).</li>
 </ul>
 <p><strong>Relatórios de erro (opcional):</strong> em <strong>Ajustes → Geral</strong>, a chave <em>Enviar relatórios de erro</em> manda para quem mantém o Aprova só o erro técnico quando algo dá errado (versão, sistema, a tela e o rastro do erro), sem seus estudos, e-mail, chave ou o nome da sua pasta. Vem desligada. Com ela desligada, os erros ficam só no arquivo <code>aprova.log</code>, na pasta <code>.aprova</code>.</p>
-<h2 id="se-nao-abrir-na-primeira-vez">Se não abrir na primeira vez</h2>
+<h2 id="se-não-abrir-na-primeira-vez">Se não abrir na primeira vez</h2>
 <p>Na primeira vez, o Aprova baixa da internet a janela do app (uns 30 MB). Se aparecer <strong>CERTIFICATE_VERIFY_FAILED</strong> (certificado), é um antivírus que inspeciona a internet, a rede da escola ou empresa, ou um Windows novo que ainda não tem o certificado do site de onde ele baixa. A partir da versão 1.14.1 o Aprova verifica o certificado pelo próprio Windows, como o navegador. Quem tem uma versão mais antiga resolve assim:</p>
 <ol>
 <li>Baixe o Aprova de novo pelo site e extraia por cima da pasta antiga (os estudos ficam guardados à parte, em <code>.aprova</code>, e não se perdem).</li>
