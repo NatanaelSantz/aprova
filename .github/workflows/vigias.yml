@@ -1,8 +1,10 @@
 # Vigias diários: quando um deles falha, o GitHub manda um e-mail para o dono do repositório.
 #
-# - servidor: faz uma consulta leve ao Supabase. O plano grátis pausa o projeto depois de 7 dias
-#   sem uso (login, ranking, grupos e convites param); a consulta diária conta como uso. Se o
-#   projeto já estiver pausado, este passo falha e avisa.
+# - servidor: faz consultas leves ao banco do Supabase (a função convite_info lê a tabela de grupos).
+#   O plano grátis pausa o projeto quando a semana tem pouco uso do banco (login, ranking, grupos e
+#   convites param). Uma consulta por dia não bastou (aviso de pausa em 23/11/2026): o Supabase diz
+#   que "algumas consultas por dia" costumam bastar, então agora são 6 rodadas por dia, com 3
+#   consultas cada. Se o projeto já estiver pausado, este passo falha e avisa.
 # - sites: confere se o Aprova ainda consegue ler o PCI Concursos e a FGV (ferramentas/conferir_sites.py).
 #
 # Observação: o GitHub desliga robôs agendados de repositórios públicos depois de 60 dias sem
@@ -11,7 +13,8 @@ name: Vigias
 
 on:
   schedule:
-    - cron: "23 10 * * *"  # todo dia, 07:23 em Brasília
+    - cron: "23 10 * * *"           # todo dia, 07:23 em Brasília: servidor e sites
+    - cron: "41 1,5,14,18,22 * * *"  # mais 5 vezes por dia: só o servidor
   workflow_dispatch:
 
 permissions:
@@ -26,12 +29,16 @@ jobs:
         run: |
           URL=$(python3 -c "import json;print(json.load(open('aprova/servidor.json'))['url'])")
           CHAVE=$(python3 -c "import json;print(json.load(open('aprova/servidor.json'))['chave'])")
-          curl -fsS --retry 3 --retry-delay 20 -X POST "$URL/rest/v1/rpc/convite_info" \
-            -H "apikey: $CHAVE" -H "Content-Type: application/json" -d '{"cod":"VIGIA"}'
-          echo
+          for cod in VIGIA VIGIA2 VIGIA3; do
+            curl -fsS --retry 3 --retry-delay 20 -X POST "$URL/rest/v1/rpc/convite_info" \
+              -H "apikey: $CHAVE" -H "Content-Type: application/json" -d "{\"cod\":\"$cod\"}"
+            echo
+            sleep 5
+          done
           echo "Servidor respondeu."
 
   sites:
+    if: github.event_name != 'schedule' || github.event.schedule == '23 10 * * *'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
