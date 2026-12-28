@@ -41,7 +41,7 @@ jobs:
       # mudou só o roteiro? Aproveita os APKs já montados
       - name: APKs de teste já montados
         id: guardado
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: saida
           key: android-teste-${{ hashFiles('aprova/**', 'assets/**', 'main.py', 'celular.py', 'pyproject.toml', 'tests/android/montar.py') }}
@@ -58,6 +58,13 @@ jobs:
           pip install "flet[cli]==1.0.5"
           python tests/android/montar.py saida
           ls -la saida
+
+      - name: Guardar os APKs de teste
+        if: steps.guardado.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: saida
+          key: ${{ steps.guardado.outputs.cache-primary-key }}
 
       - name: Ligar o KVM
         run: |

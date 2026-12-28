@@ -72,6 +72,11 @@ def itens() -> list[tuple[str, tuple[int, int]]]:
                 achados.append((texto, ((x0 + x1) // 2, (y0 + y1) // 2)))
     except (ValueError, ET.ParseError):
         pass
+    travou = next((p for t, p in achados if t in ("Close app", "Wait")), None)
+    if travou and any("responding" in t for t, _ in achados):  # aviso do emulador lento, por cima do app
+        shell(f"input tap {travou[0]} {travou[1]}")
+        time.sleep(1.5)
+        return []
     return achados
 
 
@@ -301,6 +306,9 @@ def main() -> int:
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
+    shell("settings put global hide_error_dialogs 1")  # o emulador é lento: sem "o Pixel Launcher não responde" por cima do app
+    ate(lambda: shell("getprop sys.boot_completed").strip() == "1", 120)
+    time.sleep(20)
     adb("logcat", "-c")
     try:
         passos()
