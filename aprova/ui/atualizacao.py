@@ -11,7 +11,7 @@ import time
 
 import flet as ft
 
-from .. import __version__, atualizar, config, convite
+from .. import __version__, android, atualizar, config, convite
 from . import comp
 from .tema import FONTE_TITULO
 
@@ -30,18 +30,35 @@ def disponivel(app) -> bool:
     return not config.FIXTURES_DIR or bool(os.environ.get("APROVA_ATUALIZACAO_URL"))
 
 
-# ---------------------------------------------------------------- app do celular (APK)
+# ---------------------------------------------------------------- app do celular (Android)
+# Dois caminhos: a atualização leve (uns 2 MB, sozinha) quando a base do APK é a mesma, e o APK inteiro quando ela mudou.
 
 # o APK de cada versão fica na página dela (o robô celular.yml põe lá uns 15 minutos depois da versão sair)
 APK = "https://github.com/NatanaelSantz/aprova/releases/download/v{versao}/{arquivo}"
-TAMANHO_APK = "uns 160 MB"
+TAMANHO_APK = "uns 170 MB"
+DE_NOVO = 15 * 60  # a atualização leve não baixou (internet ruim): tenta de novo em 15 minutos
 
 
 def disponivel_celular(app) -> bool:
-    """App instalado no Android: procura versão nova e manda baixar o APK novo."""
+    """App instalado no Android: procura versão nova, baixa e entra nela."""
     if not app.celular or app.modo_web:
         return False
     return not config.FIXTURES_DIR or bool(os.environ.get("APROVA_ATUALIZACAO_URL"))
+
+
+def base_apk() -> int:
+    """Número da base do APK instalado (quem informa é o celular.py). 0 = APK antigo ou computador."""
+    try:
+        return int(os.environ.get("APROVA_BASE_CELULAR") or 0)
+    except ValueError:
+        return 0
+
+
+def leve(app, info: dict | None) -> bool:
+    """Esta versão entra pela atualização leve, sem baixar o APK?"""
+    if not getattr(app, "celular", False) or not atualizar.leve_serve(info, base_apk()):
+        return False
+    return getattr(app, "_leve_nao_serve", None) != info["versao"]
 
 
 def arquivo_apk(maquina: str | None = None) -> str:
@@ -81,10 +98,10 @@ def obrigatoria(info: dict | None) -> bool:
 
 
 async def verificar_celular(app, forcar: bool = False) -> dict | None:
-    """Versão nova com o APK já publicado (senão, avisa só quando ele estiver lá)."""
+    """Versão nova que já dá para pegar: a leve, ou o APK quando ele já está publicado."""
     info = await verificar(app, forcar)
-    if not info:
-        return None
+    if not info or leve(app, info):
+        return info
     url = url_apk(info["versao"])
     if not await app.em_segundo_plano(apk_publicado, url):
         app.atualizacao = None
@@ -95,14 +112,23 @@ async def verificar_celular(app, forcar: bool = False) -> dict | None:
 
 
 async def vigiar_celular(app) -> None:
-    """No celular: ao abrir (e a cada 3 horas com o app aberto) procura versão nova e abre a janela para atualizar."""
+    """No celular: ao abrir (e a cada 3 horas com o app aberto) procura versão nova.
+
+    A leve baixa sozinha e entra ao reabrir; o APK inteiro só baixa quando a pessoa toca em Atualizar."""
     await asyncio.sleep(4)
     avisar_atualizado(app)
+    await app.em_segundo_plano(atualizar.limpar_apks, android.pasta_apk(), __version__)
     primeira = True
     while True:
-        info = None
+        info, espera = None, INTERVALO
         try:
             info = await verificar_celular(app, forcar=primeira)
+            if leve(app, info) and app.atualizacao_pronta != info["versao"] and not await baixar_sozinho(app, info):
+                if leve(app, info):
+                    espera = DE_NOVO  # caiu a internet: tenta mais tarde, sem incomodar
+                    info = info if obrigatoria(info) else None
+                else:
+                    info = await verificar_celular(app)  # não roda neste APK: vai pelo APK inteiro
         except atualizar.ErroAtualizacao:
             pass  # sem internet agora
         except Exception as e:  # noqa: BLE001
@@ -113,11 +139,13 @@ async def vigiar_celular(app) -> None:
             while app.foco is not None or app.em_login:
                 await asyncio.sleep(5)
             avisar_celular(app, info)
-        await asyncio.sleep(INTERVALO)
+        await asyncio.sleep(espera)
 
 
 def avisar_celular(app, info: dict) -> bool:
-    """Abre a janela da versão nova: uma vez por versão a cada vez que o app abre (sempre, se for obrigatória)."""
+    """Avisa da versão nova, uma vez por versão a cada vez que o app abre (sempre, se for obrigatória).
+
+    A leve, já baixada, só mostra uma faixa e o cartão no Início; o APK inteiro abre a janela."""
     if getattr(app, "_aviso_celular", None) == info["versao"] and not obrigatoria(info):
         return False
     app._aviso_celular = info["versao"]
@@ -126,50 +154,71 @@ def avisar_celular(app, info: dict) -> bool:
             app.recarregar_tela()  # o cartão "Nova versão" aparece no Início
         except Exception:  # noqa: BLE001
             pass
-    dialogo_celular(app, info)
+    if leve(app, info) and not obrigatoria(info):
+        _faixa(app, f"A versão {info['versao']} já está no celular.", "Usar agora", lambda e: app.page.run_task(reiniciar, app))
+    else:
+        dialogo_atualizar(app, info)
     return True
 
 
-def dialogo_celular(app, info: dict) -> None:
-    """Versão nova no celular: o botão baixa o APK pelo navegador; a pessoa abre o arquivo e toca em Instalar.
-    Os estudos ficam (o APK novo instala por cima do anterior)."""
-    c = app.c
-    forcada = obrigatoria(info)
-    url = info.get("apk") or url_apk(info["versao"])
-    notas = info.get("notas") or ["Melhorias e correções."]
-    lista = ft.Column(
+class BaixaAPK:
+    """O download do APK, que continua mesmo se a pessoa fechar a janela (o app só precisa ficar aberto)."""
+
+    def __init__(self, versao: str, url: str):
+        self.versao, self.url = versao, url
+        self.feito = self.total = 0
+        self.erro = ""
+        self.rodando = False
+        self.parar = False
+        self.arquivo = atualizar.apk_baixado(android.pasta_apk(), versao)
+        self._amostras: list[tuple[float, int]] = []
+
+    def _progresso(self, feito: int, total: int) -> None:
+        self.feito, self.total = feito, total
+        agora = time.monotonic()
+        if not self._amostras or agora - self._amostras[-1][0] >= 1:
+            self._amostras = (self._amostras + [(agora, feito)])[-12:]  # velocidade dos últimos segundos
+
+    def texto(self) -> str:
+        mb = f"{self.feito / 1e6:.0f}" + (f" de {self.total / 1e6:.0f} MB" if self.total else " MB")
+        if len(self._amostras) >= 3 and self.total:
+            (t0, f0), (t1, f1) = self._amostras[0], self._amostras[-1]
+            if f1 > f0:
+                falta = (self.total - self.feito) * (t1 - t0) / (f1 - f0)
+                mb += " · falta menos de 1 min" if falta < 55 else f" · faltam uns {round(falta / 60) or 1} min"
+        return f"Baixando… {mb}"
+
+    async def baixar(self, app) -> bool:
+        if self.arquivo or self.rodando:
+            return bool(self.arquivo)
+        self.rodando, self.parar, self.erro = True, False, ""
+        self._amostras = []
+        try:
+            self.arquivo = await app.em_segundo_plano(
+                atualizar.baixar_apk, self.url, android.pasta_apk(), self.versao, self._progresso, lambda: self.parar
+            )
+        except atualizar.Cancelado:
+            pass
+        except atualizar.ErroAtualizacao as e:
+            self.erro = str(e)
+        except Exception as e:  # noqa: BLE001
+            config.registrar(f"atualização: não baixou o APK ({e!r})")
+            self.erro = "Não deu para baixar agora. Confira a internet e toque em Continuar."
+        finally:
+            self.rodando = False
+        return bool(self.arquivo)
+
+
+def _lista_notas(c: dict, notas: list[str]) -> ft.Control:
+    return ft.Column(
         [ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, size=18, color=c["ok"]), ft.Text(n, size=14.5, color=c["texto"], expand=True)],
-                spacing=8, vertical_alignment=ft.CrossAxisAlignment.START) for n in notas],
+                spacing=8, vertical_alignment=ft.CrossAxisAlignment.START) for n in notas or ["Melhorias e correções."]],
         spacing=8,
     )
-    passos = comp.apagado(
-        f"Toque em Baixar e instalar: o celular baixa o Aprova novo ({TAMANHO_APK}, melhor no Wi-Fi). Quando terminar, abra o arquivo "
-        "baixado e toque em Instalar (se o Android pedir, permita instalar apps desta fonte). Seus estudos continuam no celular.",
-        c, 13.5,
-    )
-    estado = comp.apagado("", c, 13.5)
-    estado.visible = False
-    topo = (comp.aviso("Esta versão é obrigatória: atualize para continuar usando o Aprova.", c, "alerta") if forcada
-            else comp.apagado(f"Você está na {__version__}." + (f" A nova saiu em {info['data']}." if info.get("data") else ""), c, 13))
-    corpo = ft.Column(
-        [topo, comp.texto("O que tem de novo", c, 15, peso=ft.FontWeight.W_700), lista, passos, estado],
-        spacing=10,
-        tight=True,
-        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-    )
-    baixar_bt = ft.FilledButton("Baixar e instalar", icon=ft.Icons.DOWNLOAD)
-    acoes: list[ft.Control] = [] if forcada else [ft.TextButton("Agora não", on_click=lambda e: app.page.pop_dialog())]
-    acoes.append(baixar_bt)
 
-    async def baixar(e=None):
-        await app.abrir_url(url)
-        estado.value = "O download começou. Quando terminar, toque na notificação (ou abra o arquivo em Downloads) e depois em Instalar."
-        estado.visible = True
-        baixar_bt.content = "Baixar de novo"
-        try:
-            dlg.update()
-        except Exception:  # noqa: BLE001
-            pass
+
+def _janela(app, titulo: str, corpo: list[ft.Control], acoes: list[ft.Control], forcada: bool = False, ao_sair=None) -> ft.AlertDialog:
+    """Janela das atualizações. `forcada`: se fechar pelo Voltar do Android, ela abre de novo."""
 
     async def reabrir():
         await asyncio.sleep(0.3)
@@ -177,18 +226,117 @@ def dialogo_celular(app, info: dict) -> None:
 
     def ao_fechar(e=None):
         if forcada:
-            app.page.run_task(reabrir)  # o Voltar do Android fecha a janela: na obrigatória, ela volta
+            app.page.run_task(reabrir)
+        elif ao_sair:
+            ao_sair()
 
-    baixar_bt.on_click = baixar
     dlg = ft.AlertDialog(
         modal=forcada,
-        title=ft.Text("Atualize o Aprova" if forcada else f"Versão nova: {info['versao']}", font_family=FONTE_TITULO, size=21),
-        content=ft.Container(corpo, width=min(480, (app.page.width or 520) - 48)),
+        title=ft.Text(titulo, font_family=FONTE_TITULO, size=21),
+        content=ft.Container(ft.Column(corpo, spacing=10, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                             width=min(480, (app.page.width or 520) - 48)),
         actions=acoes,
         scrollable=True,  # a janela rola só se não couber (uma coluna que rola ocuparia a tela toda)
         on_dismiss=ao_fechar,
     )
+    return dlg
+
+
+def _topo_janela(app, info: dict) -> ft.Control:
+    if app.celular and obrigatoria(info):
+        return comp.aviso("Esta versão é obrigatória: atualize para continuar usando o Aprova.", app.c, "alerta")
+    return comp.apagado(f"Você está na {__version__}." + (f" A nova saiu em {info['data']}." if info.get("data") else ""), app.c, 13)
+
+
+def dialogo_celular(app, info: dict) -> None:
+    """Versão que precisa do APK inteiro: baixa dentro do app, com progresso, e abre a tela de instalar do Android.
+    Os estudos ficam (o APK novo instala por cima do anterior)."""
+    c = app.c
+    forcada = obrigatoria(info)
+    versao = info["versao"]
+    url = info.get("apk") or url_apk(versao)
+    baixa = getattr(app, "_baixa_apk", None)
+    if baixa is None or baixa.versao != versao:
+        baixa = app._baixa_apk = BaixaAPK(versao, url)
+    aberta = {"sim": True}
+    explica = comp.apagado("", c, 13.5)
+    barra = ft.ProgressBar(value=0, color=c["tinta"], bgcolor=c["sup2"], border_radius=4)
+    principal = ft.FilledButton("Baixar", icon=ft.Icons.DOWNLOAD)
+    outra = ft.TextButton("Agora não")
+
+    def fechar(e=None):
+        aberta["sim"] = False
+        app.page.pop_dialog()
+
+    def pintar():
+        barra.visible = baixa.rodando
+        principal.visible = not baixa.rodando
+        outra.visible = baixa.rodando or not forcada
+        if baixa.rodando:
+            barra.value = (baixa.feito / baixa.total) if baixa.total else None
+            explica.value = baixa.texto() + "\nPode fechar esta janela e continuar estudando. Só não feche o app."
+            outra.content, outra.on_click = "Parar", parar
+            return
+        outra.content, outra.on_click = "Agora não", fechar
+        if baixa.arquivo:
+            explica.value = ("Já baixou. Toque em Instalar e confirme em Atualizar. Na primeira vez, o Android pede para permitir que o "
+                             "Aprova instale apps: ligue a chave e volte. Seus estudos continuam no celular.")
+            principal.content, principal.icon, principal.on_click = "Instalar", ft.Icons.INSTALL_MOBILE, instalar
+        else:
+            explica.value = baixa.erro or aviso_tamanho
+            principal.content = "Continuar" if baixa.erro or baixa.feito else "Baixar"
+            principal.icon, principal.on_click = ft.Icons.DOWNLOAD, baixar
+
+    def redesenhar():
+        pintar()
+        try:
+            dlg.update()
+        except Exception:  # noqa: BLE001 - a janela já fechou
+            pass
+
+    async def acompanhar():
+        while aberta["sim"] and baixa.rodando:
+            redesenhar()
+            await asyncio.sleep(0.4)
+
+    async def baixar(e=None):
+        if not android.disponivel():  # não dá para instalar por aqui: do jeito antigo, pelo navegador
+            await app.abrir_url(url)
+            explica.value = "O download começou no navegador. Quando terminar, abra o arquivo baixado e toque em Instalar."
+            dlg.update()
+            return
+        tarefa = asyncio.ensure_future(baixa.baixar(app))
+        await asyncio.sleep(0.05)
+        await acompanhar()
+        pronto = await tarefa
+        redesenhar()
+        if pronto and aberta["sim"]:
+            await instalar()
+        elif pronto:
+            while app.foco is not None:  # no meio de uma prova: avisa quando ela acabar
+                await asyncio.sleep(5)
+            _faixa(app, f"O Aprova {versao} já baixou.", "Instalar", lambda e: dialogo_celular(app, info))
+
+    def parar(e=None):
+        baixa.parar = True
+
+    async def instalar(e=None):
+        if not android.instalar(baixa.arquivo):  # aqui mesmo: o Android não gosta de chamadas de threads que somem
+            await app.abrir_url(url)
+
+    def ao_sair():
+        aberta["sim"] = False
+
+    aviso_tamanho = f"Esta versão mexe na base do app, então o download é maior: {TAMANHO_APK}. Depois é só confirmar a instalação. Seus estudos continuam no celular."
+    if not baixa.arquivo and android.internet_do_chip():
+        aviso_tamanho += " Você está nos dados móveis: se puder, espere um Wi-Fi."
+    pintar()
+    dlg = _janela(app, "Atualize o Aprova" if forcada else f"Versão nova: {versao}",
+                  [_topo_janela(app, info), comp.texto("O que tem de novo", c, 15, peso=ft.FontWeight.W_700), _lista_notas(c, info.get("notas")), explica, barra],
+                  [outra, principal], forcada, ao_sair)
     app.page.show_dialog(dlg)
+    if baixa.rodando:
+        app.page.run_task(acompanhar)
 
 
 def ver_pronta(app) -> None:
@@ -243,13 +391,22 @@ async def vigiar(app) -> None:
         await asyncio.sleep(INTERVALO + 60)
 
 
+def _preparador(app):
+    """O celular guarda a versão nova numa pasta à parte; o computador prepara a troca dos arquivos."""
+    return atualizar.preparar_leve if getattr(app, "celular", False) else atualizar.preparar
+
+
 async def baixar_sozinho(app, info: dict) -> bool:
     """Baixa e prepara a versão nova sem perguntar (uns 2 MB). Ela entra quando o app reabrir."""
     if getattr(app, "_baixando_atualizacao", False):
         return False
     app._baixando_atualizacao = True
     try:
-        versao = await app.em_segundo_plano(atualizar.preparar, info, config.DATA_DIR, __version__)
+        versao = await app.em_segundo_plano(_preparador(app), info, config.DATA_DIR, __version__)
+    except atualizar.NaoServeNesteCelular as e:
+        app._leve_nao_serve = info["versao"]
+        config.registrar(f"atualização leve: {info['versao']} precisa do APK ({e})")
+        return False
     except Exception as e:  # noqa: BLE001 - sem internet, arquivo corrompido...: o aviso para atualizar à mão continua
         config.registrar(f"atualização: não baixou sozinho ({e!r})")
         return False
@@ -341,7 +498,8 @@ def avisar_atualizado(app) -> None:
         # a versão nova não abriu neste computador e o app voltou sozinho para a anterior
         app.sessao.set("volta_anunciada", ultima.get("quando_voltou"))
         app.sessao.set("versao_anunciada", __version__)
-        _faixa(app, f"A versão {ultima.get('versao')} não abriu direito no seu computador, então o Aprova voltou para a {__version__}. "
+        aparelho = "celular" if getattr(app, "celular", False) else "computador"
+        _faixa(app, f"A versão {ultima.get('versao')} não abriu direito no seu {aparelho}, então o Aprova voltou para a {__version__}. "
                     "Seus estudos estão intactos e a próxima versão chega sozinha.", "OK", lambda e: None)
         return
     if app.sessao.get("versao_anunciada") == __version__:
@@ -353,9 +511,19 @@ def avisar_atualizado(app) -> None:
     info = app.sessao.get("atualizacao_info") or {}
     notas = info.get("notas") if str(info.get("versao")) == __version__ else None
     texto = f"Aprova atualizado para a versão {__version__}."
+    if notas and getattr(app, "celular", False):
+        _faixa(app, texto, "Ver novidades", lambda e: dialogo_novidades(app, notas))
+        return
     if notas:
         texto += " Novidade: " + notas[0]
     _faixa(app, texto, "OK", lambda e: None)
+
+
+def dialogo_novidades(app, notas: list[str]) -> None:
+    """O que mudou na versão que acabou de entrar."""
+    dlg = _janela(app, f"Novidades da {__version__}", [_lista_notas(app.c, notas)],
+                  [ft.FilledButton("Entendi", on_click=lambda e: app.page.pop_dialog())])
+    app.page.show_dialog(dlg)
 
 
 def cartao_inicio(app) -> list[ft.Control]:
@@ -363,6 +531,8 @@ def cartao_inicio(app) -> list[ft.Control]:
     c = app.c
     if app.atualizacao_pronta:
         icone, titulo, texto = ft.Icons.RESTART_ALT, f"Versão {app.atualizacao_pronta} pronta", "Reinicie o Aprova para começar a usar. Leva poucos segundos."
+        if app.celular:
+            texto = "Já está no celular. Entra sozinha na próxima vez que o app abrir, ou agora se você quiser."
         botao = comp.botao("Reiniciar agora", lambda e: app.page.run_task(reiniciar, app), ft.Icons.RESTART_ALT)
     elif app.atualizacao:
         info = app.atualizacao
@@ -393,7 +563,8 @@ def secao_ajustes(app, secao) -> ft.Control:
         ultima = float(app.sessao.get("atualizacao_verificada_em") or 0)
         quando = time.strftime("%d/%m às %H:%M", time.localtime(ultima)) if ultima else ""
         if app.atualizacao_pronta:
-            status.value = f"A versão {app.atualizacao_pronta} já foi baixada. Reinicie o Aprova para usar."
+            status.value = f"A versão {app.atualizacao_pronta} já foi baixada. Reinicie o Aprova para usar." + (
+                " Se preferir, ela entra sozinha na próxima vez que o app abrir." if app.celular else "")
             acoes.controls = [comp.botao("Reiniciar agora", lambda e: app.page.run_task(reiniciar, app), ft.Icons.RESTART_ALT)]
         elif app.atualizacao:
             status.value = f"Tem versão nova: {app.atualizacao['versao']}."
@@ -429,30 +600,18 @@ def secao_ajustes(app, secao) -> ft.Control:
 
 
 def dialogo_atualizar(app, info: dict) -> None:
-    if app.celular:
+    if app.celular and not leve(app, info):
         dialogo_celular(app, info)
         return
     c = app.c
-    notas = info.get("notas") or ["Melhorias e correções."]
-    lista = ft.Column(
-        [ft.Row([ft.Icon(ft.Icons.CHECK_CIRCLE_OUTLINE, size=18, color=c["ok"]), ft.Text(n, size=14.5, color=c["texto"], expand=True)], spacing=8, vertical_alignment=ft.CrossAxisAlignment.START) for n in notas],
-        spacing=8,
-    )
+    forcada = app.celular and obrigatoria(info)
     barra = ft.ProgressBar(value=0, color=c["tinta"], bgcolor=c["sup2"], visible=False, border_radius=4)
-    estado = comp.apagado("Baixa uns 2 MB. Seus estudos, contas e PDFs marcados não mudam.", c, 13)
-    corpo = ft.Column(
-        [comp.apagado(f"Você está na {__version__}." + (f" Publicada em {info['data']}." if info.get("data") else ""), c, 13), comp.texto("O que tem de novo", c, 15, peso=ft.FontWeight.W_700), lista, barra, estado],
-        spacing=10,
-        tight=True,
-        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-    )
-    agora_nao = ft.TextButton("Agora não", on_click=lambda e: app.page.pop_dialog())
+    estado = comp.apagado("Baixa uns 2 MB. " + ("Seus estudos continuam no celular." if app.celular else "Seus estudos, contas e PDFs marcados não mudam."), c, 13)
+    agora_nao = ft.TextButton("Agora não", on_click=lambda e: app.page.pop_dialog(), visible=not forcada)
     atualizar_bt = ft.FilledButton("Atualizar", icon=ft.Icons.DOWNLOAD)
-    dlg = ft.AlertDialog(
-        title=ft.Text(f"Atualizar para a versão {info['versao']}", font_family=FONTE_TITULO, size=21),
-        content=ft.Container(corpo, width=min(480, (app.page.width or 520) - 48)),
-        actions=[agora_nao, atualizar_bt],
-    )
+    dlg = _janela(app, "Atualize o Aprova" if forcada else f"Atualizar para a versão {info['versao']}",
+                  [_topo_janela(app, info), comp.texto("O que tem de novo", c, 15, peso=ft.FontWeight.W_700), _lista_notas(c, info.get("notas")), barra, estado],
+                  [agora_nao, atualizar_bt], forcada)
 
     async def baixar(e=None):
         progresso = {"feito": 0, "total": 0}
@@ -465,7 +624,7 @@ def dialogo_atualizar(app, info: dict) -> None:
         def cb(feito, total):
             progresso["feito"], progresso["total"] = feito, total
 
-        tarefa = asyncio.ensure_future(app.em_segundo_plano(atualizar.preparar, info, config.DATA_DIR, __version__, cb))
+        tarefa = asyncio.ensure_future(app.em_segundo_plano(_preparador(app), info, config.DATA_DIR, __version__, cb))
         while not tarefa.done():
             f, t = progresso["feito"], progresso["total"]
             barra.value = (f / t) if t else None
@@ -477,6 +636,11 @@ def dialogo_atualizar(app, info: dict) -> None:
             await asyncio.sleep(0.25)
         try:
             versao = tarefa.result()
+        except atualizar.NaoServeNesteCelular:
+            app._leve_nao_serve = info["versao"]
+            app.page.pop_dialog()
+            dialogo_celular(app, info)
+            return
         except atualizar.ErroAtualizacao as ex:
             falhou(str(ex))
             return
@@ -486,15 +650,15 @@ def dialogo_atualizar(app, info: dict) -> None:
             return
         app.atualizacao_pronta = versao
         barra.value = 1
-        estado.value = f"Pronto! A versão {versao} entra quando o Aprova reiniciar."
-        agora_nao.disabled = False
-        agora_nao.content = "Depois"
-        atualizar_bt.disabled = False
-        atualizar_bt.content = "Reiniciar agora"
-        atualizar_bt.icon = ft.Icons.RESTART_ALT
-        atualizar_bt.on_click = lambda e: app.page.run_task(reiniciar, app)
-        agora_nao.on_click = depois
+        ja_baixou(versao)
         dlg.update()
+
+    def ja_baixou(versao: str):
+        estado.value = f"Pronto! A versão {versao} entra quando o Aprova reiniciar."
+        agora_nao.disabled = atualizar_bt.disabled = False
+        agora_nao.content, agora_nao.on_click = "Depois", depois
+        atualizar_bt.content, atualizar_bt.icon = "Reiniciar agora", ft.Icons.RESTART_ALT
+        atualizar_bt.on_click = lambda e: app.page.run_task(reiniciar, app)
 
     def falhou(texto: str):
         barra.visible = False
@@ -510,6 +674,8 @@ def dialogo_atualizar(app, info: dict) -> None:
             app.recarregar_tela()
 
     atualizar_bt.on_click = baixar
+    if app.atualizacao_pronta == info["versao"]:
+        ja_baixou(info["versao"])
     app.page.show_dialog(dlg)
 
 
@@ -517,6 +683,10 @@ async def reiniciar(app) -> None:
     """Fecha o app e abre de novo pelo iniciar.pyw, que aplica a versão baixada antes de abrir."""
     if config.FIXTURES_DIR:
         comp.mensagem(app.page, "(modo de teste: o app não reinicia)")
+        return
+    if app.celular:
+        if not android.reiniciar():  # só volta se não deu certo
+            comp.mensagem(app.page, "Feche o Aprova (tire ele dos apps recentes) e abra de novo para usar a versão nova.")
         return
     lancador = config.RAIZ / "iniciar.pyw"
     env = {k: v for k, v in os.environ.items() if k != "APROVA_ABERTURA_PID"}

@@ -942,13 +942,16 @@ def _zip_do_aprova(versao: str, extra: dict | None = None) -> bytes:
     import zipfile
 
     buf = io.BytesIO()
+    arquivos = {
+        "main.py": "print('novo')\n",
+        "aprova/__init__.py": f'__version__ = "{versao}"\n',
+        "aprova/novo.py": "X = 1\n",
+        "ranking.json": "{}",  # nunca troca a configuração da pessoa
+        "../fora.txt": "nao",
+        **(extra or {}),
+    }
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr("aprova-main/main.py", "print('novo')\n")
-        z.writestr("aprova-main/aprova/__init__.py", f'__version__ = "{versao}"\n')
-        z.writestr("aprova-main/aprova/novo.py", "X = 1\n")
-        z.writestr("aprova-main/ranking.json", "{}")  # nunca troca a configuração da pessoa
-        z.writestr("aprova-main/../fora.txt", "nao")
-        for nome, texto in (extra or {}).items():
+        for nome, texto in arquivos.items():
             z.writestr("aprova-main/" + nome, texto)
     return buf.getvalue()
 
@@ -2910,12 +2913,13 @@ def test_atualizacao_no_celular(monkeypatch):
     # aviso normal: uma vez por abertura, com "Agora não"
     assert at.avisar_celular(app, info) and not at.avisar_celular(app, info)
     dlg = app.page.dialogos[-1]
-    assert isinstance(dlg, ft.AlertDialog) and not dlg.modal and len(dlg.actions) == 2
+    a_vista = lambda d: [b.content for b in d.actions if b.visible]  # noqa: E731
+    assert isinstance(dlg, ft.AlertDialog) and not dlg.modal and a_vista(dlg) == ["Agora não", "Baixar"]
     # obrigatória: aparece sempre e só tem o botão de baixar
     forcada = {**info, "celular_minima": "99.0.0"}
     assert at.avisar_celular(app, forcada) and at.avisar_celular(app, forcada)
     dlg = app.page.dialogos[-1]
-    assert dlg.modal and len(dlg.actions) == 1
+    assert dlg.modal and a_vista(dlg) == ["Baixar"]
     # no app do computador nada disso liga
     app.celular = False
     assert not at.disponivel_celular(app)
@@ -3534,3 +3538,260 @@ def test_vozes_de_verdade_no_windows(tmp_path):
             assert leitor.gravar("Questão um. Alternativa A.", str(tmp_path / f"{motor}.wav"), voz=v["id"]), v
             gravadas.append(f"{v['id']} ({(tmp_path / f'{motor}.wav').stat().st_size} bytes)")
     warnings.warn(f"vozes no Windows: {[v['id'] for v in lista]}; gravadas: {gravadas}")  # aparece no resumo do CI
+
+
+# ---------------------------------------------------------------- atualização do celular (Android)
+
+
+def _zip_celular(versao: str, base: int = 1, main: str = "") -> bytes:
+    import json
+
+    return _zip_do_aprova(versao, {
+        "main.py": main or "from aprova import __version__\n\n\ndef run():\n    print('abriu', __version__)\n",
+        "aprova/base_celular.json": json.dumps({"base": base}),
+        "assets/figurinhas/nova.png": f"figurinha da {versao}",
+        "ferramentas/x.py": "nao vai para o celular",
+    })
+
+
+def _apk_de_mentira(raiz: Path, versao: str, base: int = 1) -> Path:
+    """A pasta em que o Flet abre o app no Android, com o celular.py e o atualizar.py de verdade."""
+    import json
+    import shutil
+
+    (raiz / "aprova").mkdir(parents=True)
+    (raiz / "assets").mkdir()
+    shutil.copy(RAIZ / "celular.py", raiz / "celular.py")
+    shutil.copy(RAIZ / "aprova" / "atualizar.py", raiz / "aprova" / "atualizar.py")
+    (raiz / "main.py").write_text("from aprova import __version__\n\n\ndef run():\n    print('abriu', __version__)\n")
+    (raiz / "aprova" / "__init__.py").write_text(f'__version__ = "{versao}"\n')
+    (raiz / "aprova" / "base_celular.json").write_text(json.dumps({"base": base}))
+    return raiz
+
+
+def test_atualizacao_leve_escolhe_a_versao(tmp_path):
+    """Android: o app baixa só a parte dele, abre a versão nova ao reabrir e volta para a anterior se ela não abrir."""
+    from aprova import atualizar as at
+
+    apk, dados = _apk_de_mentira(tmp_path / "apk", "1.37.0"), tmp_path / "dados"
+    leve = dados / "atualizacao" / "leve"
+    info = {"versao": "1.37.1", "zip": "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v1.37.1.zip", "base_celular": 1}
+    assert at.leve_serve(info, 1) and not at.leve_serve(info, 2) and not at.leve_serve(info, 0) and not at.leve_serve({"versao": "2", "zip": "x"}, 1)
+    assert at.escolher_leve(apk, dados, "1.37.0") == apk  # nada baixado: o do APK
+
+    assert at.preparar_leve(info, dados, "1.37.0", conteudo=_zip_celular("1.37.1")) == "1.37.1"
+    nova = leve / "1.37.1"
+    assert (nova / "main.py").exists() and not (nova / "ferramentas").exists() and not (nova / "ranking.json").exists()
+    assert list((nova / "aprova" / "__pycache__").glob("novo.*.pyc")), "tem que chegar compilado"
+    assert not (leve / ".novo").exists() and not (apk / "assets" / "figurinhas").exists()
+    assert at.reabrir_para_entrar(dados) and not at.reabrir_para_entrar(dados)  # reabre sozinho uma vez só
+
+    assert at.escolher_leve(apk, dados, "1.37.0") == nova and at.em_teste(dados) and at.pendente(dados) is None
+    assert (apk / "assets" / "figurinhas" / "nova.png").read_text() == "figurinha da 1.37.1"  # a janela lê os assets daqui
+    at.confirmar(dados)
+    for _ in range(6):  # confirmada: abre quantas vezes for
+        assert at.escolher_leve(apk, dados, "1.37.0") == nova
+
+    # uma versão que nunca abre: três chances e volta para a 1.37.1, sem insistir nela
+    at.preparar_leve({**info, "versao": "1.37.2"}, dados, "1.37.1", conteudo=_zip_celular("1.37.2"))
+    for _ in range(at.TENTATIVAS_LEVE):
+        assert at.escolher_leve(apk, dados, "1.37.0") == leve / "1.37.2"
+    assert at.escolher_leve(apk, dados, "1.37.0") == nova
+    assert at.versao_pulada(dados) == "1.37.2" and at.ultima(dados)["voltou"] and not (leve / "1.37.2").exists()
+    assert at.escolher_leve(apk, dados, "1.37.0") == nova
+
+    # pasta pela metade (o celular desligou no meio): não abre
+    (nova / at.COMPLETA).unlink()
+    assert at.escolher_leve(apk, dados, "1.37.0") == apk and not nova.exists()
+
+    # um APK mais novo, ou de outra base, manda na versão baixada
+    at.preparar_leve({**info, "versao": "1.37.3"}, dados, "1.37.0", conteudo=_zip_celular("1.37.3"))
+    assert at.escolher_leve(apk, dados, "1.37.0") == leve / "1.37.3"
+    assert at.escolher_leve(apk, dados, "1.38.0") == apk and not (leve / "1.37.3").exists()
+    at.preparar_leve({**info, "versao": "1.39.0"}, dados, "1.38.0", conteudo=_zip_celular("1.39.0"))
+    (apk / "aprova" / "base_celular.json").write_text('{"base": 2}')
+    assert at.escolher_leve(apk, dados, "1.38.0") == apk and at.pendente(dados) is None
+
+    # código que o Python do APK não entende: precisa do APK inteiro, e nada fica pela metade
+    with pytest.raises(at.NaoServeNesteCelular):
+        at.preparar_leve({**info, "versao": "1.40.0"}, dados, "1.38.0", conteudo=_zip_celular("1.40.0", main="def run(:\n"))
+    assert at.pendente(dados) is None and not (leve / "1.40.0").exists()
+
+
+def test_celular_abre_a_versao_certa(tmp_path):
+    """O celular.py (o que o APK abre) de verdade: versão do APK, versão leve, e a que quebra ao abrir."""
+    import os
+    import subprocess
+    import sys
+
+    from aprova import atualizar as at
+
+    apk, armazem = _apk_de_mentira(tmp_path / "apk", "1.37.0"), tmp_path / "armazem"
+    dados = armazem / "aprova"
+
+    def abrir(sistema="android"):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("APROVA_")}
+        env.update(FLET_PLATFORM=sistema, FLET_APP_STORAGE_DATA=str(armazem), PYTHONDONTWRITEBYTECODE="1")
+        r = subprocess.run([sys.executable, str(apk / "celular.py")], env=env, capture_output=True, text=True, cwd=str(tmp_path), timeout=60)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.strip()
+
+    info = {"zip": "https://github.com/NatanaelSantz/aprova/x.zip", "base_celular": 1}
+    assert abrir() == "abriu 1.37.0"
+    at.preparar_leve({**info, "versao": "1.37.1"}, dados, "1.37.0", conteudo=_zip_celular("1.37.1"))
+    assert abrir("ios") == "abriu 1.37.0"  # no iPhone, nada de versão baixada
+    assert abrir() == "abriu 1.37.1"
+    at.confirmar(dados)
+    quebra = "import aprova.novo\nprint('comecou')\nraise RuntimeError('nao abre')\n"
+    at.preparar_leve({**info, "versao": "1.37.2"}, dados, "1.37.1", conteudo=_zip_celular("1.37.2", main=quebra))
+    assert abrir() == "comecou\nabriu 1.37.1"  # voltou na mesma abertura, sem tela de erro
+    assert "1.37.2 não abriu" in (dados / "aprova.log").read_text(encoding="utf-8")
+    assert abrir() == "abriu 1.37.1"
+    # sem o atualizar.py (APK estragado), ainda abre o que veio nele
+    (apk / "aprova" / "atualizar.py").unlink()
+    assert abrir() == "abriu 1.37.0"
+
+
+def test_baixar_apk_continua_de_onde_parou(tmp_path):
+    """O download do APK aguenta a internet cair, o Parar e o app fechado no meio, sem baixar tudo de novo."""
+    import http.server
+    import io
+    import os
+    import threading
+    import zipfile
+
+    from aprova import atualizar as at
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("classes.dex", os.urandom(3_000_000))
+    apk = buf.getvalue()
+    pedidos = []
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        cortar = 2  # as primeiras respostas param no meio
+        continua = True
+
+        def do_GET(self):
+            faixa = self.headers.get("Range")
+            pedidos.append(faixa)
+            ini = int(faixa[6:-1]) if faixa and Site.continua else 0
+            corpo = apk[ini:]
+            self.send_response(206 if ini else 200)
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            if Site.cortar:
+                Site.cortar -= 1
+                corpo = corpo[:900_000]
+            self.wfile.write(corpo)
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_port}/Aprova-android.apk"
+    try:
+        pasta, andou = tmp_path / "apk", []
+        (pasta).mkdir()
+        (pasta / "Aprova-1.0.0.apk.parte").write_bytes(b"sobra")
+        arq = at.baixar_apk(url, pasta, "1.38.0", lambda f, t: andou.append((f, t)), esperas=(0, 0, 0))
+        assert arq.read_bytes() == apk and arq.name == "Aprova-1.38.0.apk"
+        assert pedidos[0] is None and all(p and p.startswith("bytes=") for p in pedidos[1:]) and len(pedidos) == 3
+        assert andou[-1] == (len(apk), len(apk)) and all(t == len(apk) for _, t in andou)
+        assert [p.name for p in pasta.iterdir()] == ["Aprova-1.38.0.apk"]
+        assert at.baixar_apk(url, pasta, "1.38.0") == arq and len(pedidos) == 3  # já baixado: não baixa de novo
+        at.limpar_apks(pasta, "1.37.9")
+        assert arq.exists()
+        at.limpar_apks(pasta, "1.38.0")
+        assert not arq.exists()
+
+        # Parar no meio e continuar depois; site que não sabe continuar começa do zero
+        parou = []
+        with pytest.raises(at.Cancelado):
+            at.baixar_apk(url, pasta, "1.38.0", lambda f, t: parou.append(f), lambda: len(parou) > 3)
+        assert 0 < (pasta / "Aprova-1.38.0.apk.parte").stat().st_size < len(apk)
+        Site.continua = False
+        assert at.baixar_apk(url, pasta, "1.38.0").read_bytes() == apk
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    at.limpar_apks(pasta, "9.0.0")
+    with pytest.raises(at.ErroAtualizacao, match="internet caiu"):
+        at.baixar_apk(url, pasta, "1.38.0", esperas=(0, 0))
+
+
+def test_base_do_celular_acompanha_o_projeto():
+    """Mudou biblioteca, permissão ou Flet? O número da base tem que subir (nova_versao.py), senão o celular
+    receberia pela atualização leve um app que não roda no APK que ele tem."""
+    import importlib.util
+    import json
+
+    spec = importlib.util.spec_from_file_location("nova_versao", RAIZ / "ferramentas" / "nova_versao.py")
+    nova = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nova)
+    base = json.loads((RAIZ / "aprova" / "base_celular.json").read_text(encoding="utf-8"))
+    assert base["impressao"] == nova.impressao_da_base(), "rode: python ferramentas/nova_versao.py (a base do APK mudou)"
+    site = json.loads((RAIZ / "docs" / "versao.json").read_text(encoding="utf-8"))
+    assert site.get("base_celular") in (None, base["base"])
+
+
+def test_endereco_do_apk_para_o_instalador(tmp_path):
+    from aprova import android, plataforma
+
+    cache = tmp_path / "cache"
+    arq = cache / "atualizacao" / "Aprova-1.38.0.apk"
+    arq.parent.mkdir(parents=True)
+    arq.write_bytes(b"x")
+    pastas = {"cache": str(cache), "files": str(tmp_path / "files")}
+    assert android.endereco_do_arquivo(arq, pastas, "io.github.x") == "content://io.github.x.provider/cache/atualizacao/Aprova-1.38.0.apk"
+    with pytest.raises(ValueError):
+        android.endereco_do_arquivo(tmp_path / "fora.apk", pastas, "io.github.x")
+    assert not plataforma.ANDROID and not android.disponivel() and not android.reiniciar() and not android.instalar(arq)
+
+
+def test_celular_baixa_a_leve_sozinho_e_so_pede_o_apk_quando_precisa(tmp_path, monkeypatch):
+    import asyncio
+
+    from aprova import atualizar, config
+    from aprova.ui import atualizacao as at
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setenv("APROVA_BASE_CELULAR", "3")
+    baixadas = []
+    monkeypatch.setattr(atualizar, "preparar_leve", lambda info, dados, atual, progresso=None: baixadas.append(info["versao"]) or info["versao"])
+    monkeypatch.setattr(atualizar, "preparar", lambda *a, **k: pytest.fail("no celular a troca é outra"))
+    monkeypatch.setattr(at, "apk_publicado", lambda url, timeout=10: True)
+    resposta = {}
+
+    class App:
+        celular, modo_web, atualizacao, atualizacao_pronta = True, False, None, None
+
+        async def em_segundo_plano(self, f, *a):
+            return f(*a)
+
+    async def verificar(app, forcar=False):
+        app.atualizacao = dict(resposta)
+        return app.atualizacao
+
+    monkeypatch.setattr(at, "verificar", verificar)
+    app = App()
+    resposta.update(versao="99.0.0", zip="https://github.com/NatanaelSantz/aprova/x.zip", base_celular=3)
+    info = asyncio.run(at.verificar_celular(app))
+    assert at.leve(app, info) and "apk" not in info
+    assert asyncio.run(at.baixar_sozinho(app, info)) and app.atualizacao_pronta == "99.0.0" and baixadas == ["99.0.0"]
+
+    resposta.update(base_celular=4)  # a base mudou: APK inteiro, e nada baixa sozinho
+    info = asyncio.run(at.verificar_celular(app))
+    assert not at.leve(app, info) and info["apk"].endswith(".apk")
+
+    # a base é a mesma, mas o código não roda neste APK: passa para o APK inteiro
+    resposta.update(base_celular=3)
+
+    def nao_serve(*a, **k):
+        raise atualizar.NaoServeNesteCelular("x")
+
+    monkeypatch.setattr(atualizar, "preparar_leve", nao_serve)
+    info = asyncio.run(at.verificar_celular(app))
+    assert at.leve(app, info) and not asyncio.run(at.baixar_sozinho(app, info)) and not at.leve(app, info)
+    assert asyncio.run(at.verificar_celular(app))["apk"]

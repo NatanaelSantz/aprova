@@ -35,7 +35,7 @@ copyright = "Copyright (C) 2026 NatanaelSantz"
 
 [tool.flet.app]
 path = "."
-module = "main"
+module = "celular"  # escolhe entre o Aprova do APK e o que foi baixado depois (atualização leve), e abre o main.py
 # só o app vai para o celular: testes, site, ferramentas e atalhos do Windows ficam de fora
 exclude = ["tests", "docs", "ferramentas", "supabase", "build", "Abrir Aprova.bat", "Abrir no celular.bat", "iniciar.pyw", "iniciar.sh"]
 
@@ -43,6 +43,13 @@ exclude = ["tests", "docs", "ferramentas", "supabase", "build", "Abrir Aprova.ba
 color = "#F4F6FA"
 dark_color = "#141C33"
 
+# Mudou alguma coisa daqui para baixo (ou as bibliotecas lá em cima)? Quem já tem o app precisa do APK inteiro.
+# O ferramentas/nova_versao.py percebe e aumenta o número em aprova/base_celular.json.
+[tool.flet.android]
+dependencies = ["pyjnius"]  # reabrir o app na versão nova e chamar o instalador do Android (aprova/android.py)
+
 [tool.flet.android.permission]
 "android.permission.INTERNET" = true
 "android.permission.VIBRATE" = true  # o celular vibra quando um alarme toca
+"android.permission.ACCESS_NETWORK_STATE" = true  # avisar antes de baixar o APK nos dados móveis
+"android.permission.REQUEST_INSTALL_PACKAGES" = true  # abrir a tela de instalar com o APK que o app baixou

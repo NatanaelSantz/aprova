@@ -1,0 +1,84 @@
+# Testa as atualizações do Aprova num Android de verdade (emulador): atualização leve, volta automática
+# e APK inteiro instalado por dentro do app. Roda quando muda alguma peça da atualização do celular.
+# As fotos de cada passo saem como artefato desta execução.
+name: Teste no Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "celular.py"
+      - "aprova/atualizar.py"
+      - "aprova/android.py"
+      - "aprova/ui/atualizacao.py"
+      - "pyproject.toml"
+      - "tests/android/**"
+      - ".github/workflows/teste-android.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: teste-android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  FLET_CLI_NO_RICH_OUTPUT: "1"
+
+jobs:
+  atualizacoes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # mudou só o roteiro? Aproveita os APKs já montados
+      - name: APKs de teste já montados
+        id: guardado
+        uses: actions/cache@v4
+        with:
+          path: saida
+          key: android-teste-${{ hashFiles('aprova/**', 'assets/**', 'main.py', 'celular.py', 'pyproject.toml', 'tests/android/montar.py') }}
+
+      - uses: actions/setup-java@v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Montar os APKs de teste
+        if: steps.guardado.outputs.cache-hit != 'true'
+        run: |
+          pip install "flet[cli]==1.0.5"
+          python tests/android/montar.py saida
+          ls -la saida
+
+      - name: Ligar o KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Usar o app no Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disk-size: 6G
+          disable-animations: false
+          script: cp -r saida /tmp/teste && python tests/android/roteiro.py /tmp/teste
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-fotos
+          path: /tmp/teste/fotos
+          retention-days: 14

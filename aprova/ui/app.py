@@ -567,7 +567,7 @@ class App:
         if atualizacao.disponivel(self):
             p.run_task(atualizacao.vigiar, self)
         elif atualizacao.disponivel_celular(self):
-            p.run_task(atualizacao.vigiar_celular, self)  # APK: avisa da versão nova e manda baixar
+            p.run_task(atualizacao.vigiar_celular, self)  # Android: baixa a versão nova (leve ou APK)
         if not self.modo_web and not config.FIXTURES_DIR:
             from . import destaque
 
@@ -951,7 +951,8 @@ class App:
             # finge que o site anunciou uma versão nova (capturas de tela)
             from . import atualizacao
 
-            self.atualizacao = {"versao": arg or "1.9.1", "data": "25/10/2026", "notas": ["Marcar PDF: marca-texto, sublinhado e notas", "Atualização automática dentro do app", "Correções nos grupos"], "zip": os.environ.get("APROVA_DEMO_ZIP", "https://exemplo.invalid/main.zip")}
+            self.atualizacao = {"versao": arg or "1.9.1", "data": "25/10/2026", "notas": ["Marcar PDF: marca-texto, sublinhado e notas", "Atualização automática dentro do app", "Correções nos grupos"], "zip": os.environ.get("APROVA_DEMO_ZIP", "https://exemplo.invalid/main.zip"),
+                                **({"base_celular": int(os.environ["APROVA_DEMO_BASE"])} if os.environ.get("APROVA_DEMO_BASE") else {})}
             if self.foco is None:
                 self.recarregar_tela()
         elif nome == "dialogo_atualizacao" and self.atualizacao:

@@ -12,11 +12,16 @@ que o app mostra; veja aprova/destaque.py). Depois é só enviar para o GitHub
 (git commit e git push na main). O robô .github/workflows/publicar.yml cria a etiqueta vX.Y.Z e a
 página da versão (com o Aprova.zip). Quem tem o Aprova baixa sempre o .zip dessa etiqueta: o que
 for para a main depois (testes, rascunhos) só chega às pessoas na versão seguinte.
+
+No Android, a versão nova chega pela atualização leve (o app baixa só uns 2 MB) enquanto a base do APK for a mesma.
+Se as bibliotecas, as permissões ou o Flet mudaram no pyproject.toml, este programa aumenta o número da base
+(aprova/base_celular.json) e quem tem o app recebe o APK inteiro naquela versão.
 """
 
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import re
 import sys
@@ -26,6 +31,39 @@ RAIZ = Path(__file__).resolve().parent.parent
 # .zip fixo da versão (a etiqueta é criada pelo robô publicar.yml quando o número muda na main)
 ZIP = "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v{versao}.zip"
 BAIXAR = "https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova.zip"  # README e site
+
+
+BASE = RAIZ / "aprova" / "base_celular.json"
+
+
+def impressao_da_base(raiz: Path = RAIZ) -> str:
+    """Resumo do que só muda com um APK novo: bibliotecas, Python e a parte do Flet no pyproject.toml, e o Flet do robô."""
+    import tomllib
+
+    d = tomllib.loads((raiz / "pyproject.toml").read_text(encoding="utf-8"))
+    flet = json.loads(json.dumps(d.get("tool", {}).get("flet", {})))
+    flet.get("app", {}).pop("exclude", None)  # tirar um arquivo do pacote não muda a base
+    robo = (raiz / ".github" / "workflows" / "celular.yml").read_text(encoding="utf-8")
+    partes = {
+        "bibliotecas": sorted(d["project"]["dependencies"]),
+        "flet": flet,
+        "montador": sorted(set(re.findall(r'flet\[cli\]==([\d.]+)', robo))),
+    }
+    return hashlib.sha256(json.dumps(partes, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def conferir_base() -> tuple[int, bool]:
+    """(número da base, mudou agora?). Aumenta o número quando a impressão mudou."""
+    try:
+        antes = json.loads(BASE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        antes = {}
+    impressao = impressao_da_base()
+    if antes.get("impressao") == impressao:
+        return int(antes["base"]), False
+    base = int(antes.get("base") or 0) + 1
+    BASE.write_text(json.dumps({"base": base, "impressao": impressao}) + "\n", encoding="utf-8")
+    return base, True
 
 
 def main(argv: list[str]) -> int:
@@ -46,11 +84,13 @@ def main(argv: list[str]) -> int:
     if projeto.exists():
         conteudo = projeto.read_text(encoding="utf-8")
         projeto.write_text(re.sub(r'(?m)^version\s*=\s*"[^"]+"', f'version = "{versao}"', conteudo, count=1), encoding="utf-8")
+    base, base_nova = conferir_base()
     dados = {
         "versao": versao,
         "data": datetime.date.today().strftime("%d/%m/%Y"),
         "notas": notas or ["Melhorias e correções."],
         "zip": ZIP.format(versao=versao),
+        "base_celular": base,
     }
     arquivo = RAIZ / "docs" / "versao.json"
     try:
@@ -66,6 +106,7 @@ def main(argv: list[str]) -> int:
         dados["destaque"] = antes["destaque"]  # a novidade do site (aviso no app) continua até trocar ou vencer
     (RAIZ / "docs" / "versao.json").write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Pronto: {atual} -> {versao}. Agora envie para o GitHub:")
+    print("  Celular: " + (f"APK inteiro (a base mudou, agora é a {base})." if base_nova else "atualização leve, uns 2 MB (a base é a mesma)."))
     print(f'  git commit -am "Versão {versao}" && git push')
     return 0
 

@@ -26,7 +26,7 @@ certificados.confiar_no_sistema()  # HTTPS verificado pelo sistema, como no nave
 
 import flet as ft  # noqa: E402
 
-from aprova import config, convite  # noqa: E402
+from aprova import config, convite, plataforma  # noqa: E402
 from aprova.ui.app import App  # noqa: E402
 
 
@@ -147,14 +147,25 @@ def principal_celular():
     """App instalado no Android ou no iPhone: sem janela para arrumar e sem servidor na rede de casa."""
 
     async def main(page: ft.Page):
-        App(page).iniciar()
+        from aprova import android, atualizar
+
+        if atualizar.reabrir_para_entrar(config.DATA_DIR):
+            # o Android guardou o app velho na memória e a versão nova já está baixada: entra nela antes de desenhar
+            android.reiniciar()
+        try:
+            App(page).iniciar()
+        except Exception:
+            if plataforma.ANDROID and atualizar.em_teste(config.DATA_DIR) and atualizar.ultima(config.DATA_DIR).get("leve"):
+                config.registrar("atualização leve: o app não montou; voltando\n" + traceback.format_exc())
+                atualizar.recuar_leve(config.DATA_DIR)
+                android.reiniciar()
+            raise
+        page.run_task(_confirmar_versao)
 
     return main
 
 
 def run():
-    from aprova import plataforma
-
     if plataforma.CELULAR:
         # empacotado com `flet build apk` / `flet build ipa`: não há linha de comando nem outro Aprova aberto
         config.garantir_pastas()
