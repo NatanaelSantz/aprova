@@ -313,7 +313,7 @@ def main() -> int:
     (FOTOS / "logcat.txt").write_text(adb("logcat", "-d", espera=120), encoding="utf-8")
     print("\n--- aprova.log\n" + ler("aprova.log")[-6000:], flush=True)
     logcat = (FOTOS / "logcat.txt").read_text(encoding="utf-8")
-    print("--- logcat\n" + "\n".join(x for x in logcat.splitlines() if re.search(r"FATAL|AndroidRuntime|jnius|Fatal signal|Traceback|ActivityTaskManager: (START|Force)", x))[-9000:], flush=True)
+    print("--- logcat\n" + "\n".join(x for x in logcat.splitlines() if re.search(r"FATAL|AndroidRuntime: (?!>>>>|Using|Leaving|Calling|Shutting)|jnius|Fatal signal|Traceback|ActivityTaskManager: (START|Force)", x))[-9000:], flush=True)
     ruins = [n for n, ok, _ in resultado if not ok]
     print(f"\n{len(resultado) - len(ruins)} de {len(resultado)} conferências passaram", flush=True)
     for n in ruins:

@@ -144,7 +144,8 @@ class TelaLogin:
         criar = self.modo == "criar"
         apelido = ft.TextField(label="Apelido (aparece no ranking)", hint_text="Ex.: Natan_TI", max_length=24, border_radius=10, visible=criar)
         concurso = ft.TextField(label="Concurso que você estuda (opcional)", hint_text="Ex.: Dataprev 2026", border_radius=10, visible=criar)
-        email = ft.TextField(label="E-mail", border_radius=10, keyboard_type=ft.KeyboardType.EMAIL, autofocus=True, value=self.r.email or None)
+        # no celular o teclado abriria sozinho e esconderia o "Usar sem conta"
+        email = ft.TextField(label="E-mail", border_radius=10, keyboard_type=ft.KeyboardType.EMAIL, autofocus=not app.celular, value=self.r.email or None)
         senha = ft.TextField(label="Senha", password=True, can_reveal_password=True, border_radius=10)
         aceite = ft.Checkbox(value=False)
         linha_aceite = ft.Row(
