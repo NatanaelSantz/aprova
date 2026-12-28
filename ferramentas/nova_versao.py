@@ -58,7 +58,10 @@ def conferir_base() -> tuple[int, bool]:
         antes = json.loads(BASE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         antes = {}
-    impressao = impressao_da_base()
+    try:
+        impressao = impressao_da_base()
+    except OSError:  # pasta do Aprova sem os arquivos do celular (o .zip que as pessoas baixam)
+        return int(antes.get("base") or 0), False
     if antes.get("impressao") == impressao:
         return int(antes["base"]), False
     base = int(antes.get("base") or 0) + 1

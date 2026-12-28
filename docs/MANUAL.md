@@ -106,7 +106,23 @@ Seus estudos, contas, ajustes e PDFs marcados ficam na pasta `.aprova` e não mu
 
 **Se a versão nova não abrir no seu computador** (da 1.24 em diante), o Aprova volta sozinho para a versão anterior e avisa no Início. A versão com problema é pulada, e a próxima (com a correção) chega normalmente. Seus estudos não são tocados.
 
-**No celular (Android, da 1.28 em diante):** toda vez que o app abre (e a cada 3 horas com ele aberto), ele confere se saiu versão nova. Quando o APK novo já está na página da versão, aparece a janela **Versão nova** com as novidades e o botão **Baixar e instalar**: o celular baixa o arquivo (uns 160 MB, melhor no Wi-Fi), você abre o arquivo baixado e toca em **Instalar**. O app novo entra por cima do antigo e os estudos do celular continuam. Também dá em **Ajustes → Atualizações → Procurar atualização**. Quem mantém o app pode marcar uma versão como obrigatória (`python ferramentas/nova_versao.py --obrigatoria-celular X.Y.Z ...`): aí a janela não tem o *Agora não* até a pessoa atualizar.
+### No celular (Android)
+
+Da 1.37 em diante, o Aprova do celular também se atualiza sozinho:
+
+1. **Quando o app abre** (e a cada 3 horas com ele aberto), ele confere se saiu versão nova e baixa sozinho só o que mudou: uns **2 MB**, em vez do app inteiro.
+2. Aparece o aviso **Usar agora** embaixo da tela e um cartão no Início. Se você não tocar, a versão nova entra sozinha na próxima vez que o app abrir. Não precisa baixar arquivo nem instalar nada.
+3. Depois de atualizar, o aviso **Ver novidades** mostra o que mudou.
+
+**De vez em quando, a versão nova mexe na base do app** (as bibliotecas por baixo dele). Aí é preciso o app inteiro, uns 170 MB. Aparece a janela **Versão nova** com o botão **Baixar**: o download acontece dentro do Aprova, com barra de progresso, e a tela de instalar do Android abre sozinha no fim. Dá para fechar a janela e continuar estudando (só não feche o app). Se a internet cair ou você tocar em **Parar**, ele continua de onde parou. Se você estiver nos dados móveis, a janela avisa.
+
+Na primeira vez, o Android pede para permitir que o Aprova instale apps: ligue a chave **Permitir desta fonte**, volte e toque em **Atualizar**. Isso é só uma vez.
+
+**Se a versão nova não abrir no seu celular**, o Aprova volta sozinho para a anterior e pula a versão com problema. Seus estudos ficam no celular em todos os casos.
+
+Quem está entre a 1.28 e a 1.36 recebe a 1.37 ainda do jeito antigo: toque em **Baixar e instalar**, abra o arquivo baixado e toque em **Instalar** (o app novo entra por cima do antigo). Dali em diante é tudo automático.
+
+Quem mantém o app pode marcar uma versão como obrigatória (`python ferramentas/nova_versao.py --obrigatoria-celular X.Y.Z ...`): aí a janela não tem o *Agora não* até a pessoa atualizar.
 
 Até a 1.27, cada APK saía assinado com uma chave diferente, e o Android não instala um por cima do outro. Por isso, quem tem a 1.27 ou anterior no celular precisa desinstalar o Aprova uma última vez antes de instalar a 1.28 (antes, salve os estudos em **Ajustes → Cópia de segurança → Salvar cópia agora** e restaure depois). Da 1.28 em diante, as versões instalam por cima.
 

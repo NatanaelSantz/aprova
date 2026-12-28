@@ -3736,6 +3736,31 @@ def test_base_do_celular_acompanha_o_projeto():
     assert site.get("base_celular") in (None, base["base"])
 
 
+def test_nova_versao_percebe_quando_a_base_muda(tmp_path):
+    import importlib.util
+    import json
+    import shutil
+
+    for rel in ("ferramentas/nova_versao.py", "pyproject.toml", ".github/workflows/celular.yml", "aprova/base_celular.json"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RAIZ / rel, tmp_path / rel)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "aprova" / "__init__.py").write_text('__version__ = "1.37.0"\n')
+    spec = importlib.util.spec_from_file_location("nova_versao", tmp_path / "ferramentas" / "nova_versao.py")
+    nv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(nv)
+    base = json.loads((RAIZ / "aprova" / "base_celular.json").read_text())["base"]
+
+    def lancar(versao):
+        assert nv.main(["x", versao, "Novidade"]) == 0
+        return json.loads((tmp_path / "docs" / "versao.json").read_text(encoding="utf-8"))["base_celular"]
+
+    assert lancar("1.37.1") == base  # só código: atualização leve (o número da versão no pyproject não conta)
+    projeto = tmp_path / "pyproject.toml"
+    projeto.write_text(projeto.read_text(encoding="utf-8").replace('"pillow>=10.0",', '"pillow>=10.0",\n    "biblioteca-nova",'), encoding="utf-8")
+    assert lancar("1.38.0") == base + 1 and lancar("1.38.1") == base + 1  # biblioteca nova: APK inteiro uma vez
+
+
 def test_endereco_do_apk_para_o_instalador(tmp_path):
     from aprova import android, plataforma
 

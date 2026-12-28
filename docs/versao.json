@@ -1,13 +1,13 @@
 {
-  "versao": "1.36.0",
+  "versao": "1.37.0",
   "data": "28/12/2026",
   "notas": [
-    "Instrutores recomendam concursos: a turma vê num cartão no Início, em Concursos → Recomendados e no grupo (o administrador libera em Admin → Usuários).",
-    "Personagem redesenhado: itens, roupas e cabelos com muito mais detalhe, calçados, degradê, longo ondulado, camisa social, blusa listrada, celular e prancheta.",
-    "No criador do personagem, cada opção mostra uma miniatura do seu boneco.",
-    "Aceno, pulo e dança com braços de verdade (antes sobrava uma mão na cintura) e abas do celular sem cortar."
+    "No celular, o Aprova passa a se atualizar sozinho: baixa só o que mudou (uns 2 MB) e entra na versão nova ao reabrir. Esta é a última atualização pelo navegador.",
+    "Quando uma versão precisar do app inteiro, ele baixa por dentro do Aprova, com barra de progresso, continua de onde parou e abre a tela de instalar.",
+    "Se a versão nova não abrir no celular, o Aprova volta sozinho para a anterior. Seus estudos não mudam."
   ],
-  "zip": "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v1.36.0.zip",
+  "zip": "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v1.37.0.zip",
+  "base_celular": 1,
   "destaque": {
     "id": "video-novidades-1-33",
     "titulo": "Tem vídeo novo no Aprova!",

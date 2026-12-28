@@ -37,8 +37,14 @@ def versao(pasta: Path, numero: str, base: int) -> None:
 
 
 def apk(pasta: Path, numero: str, construcao: int, destino: Path) -> None:
-    subprocess.run(["flet", "build", "apk", "--yes", "--no-rich-output", "--skip-flutter-doctor", "--cleanup-packages",
-                    "--arch", "x86_64", "--build-version", numero, "--build-number", str(construcao), "-v"], cwd=pasta, check=True)
+    comando = ["flet", "build", "apk", "--yes", "--no-rich-output", "--skip-flutter-doctor", "--cleanup-packages",
+               "--arch", "x86_64", "--build-version", numero, "--build-number", str(construcao), "-v"]
+    for tentativa in (1, 2, 3):  # às vezes um download do Android vem quebrado: tenta de novo
+        if subprocess.run(comando, cwd=pasta).returncode == 0:
+            break
+        print(f"::warning::a montagem {numero} falhou (tentativa {tentativa} de 3)", flush=True)
+    else:
+        raise SystemExit(1)
     feitos = sorted((pasta / "build" / "apk").glob("*.apk"), key=lambda p: -p.stat().st_size)
     print("montados:", [(p.name, p.stat().st_size) for p in feitos], flush=True)
     shutil.copy(feitos[0], destino)

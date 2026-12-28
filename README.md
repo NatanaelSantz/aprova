@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 1.36.0" src="https://img.shields.io/badge/vers%C3%A3o-1.36.0-2340A8">
+  <img alt="Versão 1.37.0" src="https://img.shields.io/badge/vers%C3%A3o-1.37.0-2340A8">
   <img alt="Python 3.12 e 3.13" src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white">
   <img alt="Flet" src="https://img.shields.io/badge/Flet-1.0-02569B?logo=flutter&logoColor=white">
   <img alt="Supabase" src="https://img.shields.io/badge/Supabase-plano%20gr%C3%A1tis-3ECF8E?logo=supabase&logoColor=white">
@@ -131,7 +131,7 @@
 3. Pronto: o Aprova abre sozinho e cria o atalho **Aprova** na área de trabalho. Dali em diante, abra por ele.
 
 > [!TIP]
-> **Android (em teste):** baixe o **[Aprova-android.apk](https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova-android.apk)** no celular, abra o arquivo e permita instalar apps desta fonte quando o Android pedir. Em celulares mais antigos (32 bits), use o [Aprova-android-antigo.apk](https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova-android-antigo.apk). Da 1.28 em diante, o app avisa quando sai versão nova e a versão nova instala por cima (quem tem a 1.27 ou anterior precisa desinstalar uma última vez). O app do celular ainda está em teste.
+> **Android (em teste):** baixe o **[Aprova-android.apk](https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova-android.apk)** no celular, abra o arquivo e permita instalar apps desta fonte quando o Android pedir. Em celulares mais antigos (32 bits), use o [Aprova-android-antigo.apk](https://github.com/NatanaelSantz/aprova/releases/latest/download/Aprova-android-antigo.apk). Da 1.37 em diante, o app se atualiza sozinho, baixando só uns 2 MB (quem tem a 1.27 ou anterior precisa desinstalar uma última vez). O app do celular ainda está em teste.
 
 > [!NOTE]
 > **Atualizações:** da versão 1.9 em diante, o Aprova procura versão nova sozinho e mostra o aviso **Nova versão** no Início: é só tocar em **Atualizar** e depois em **Reiniciar agora**. Quem tem a 1.8 ou anterior precisa baixar o .zip uma última vez e extrair por cima da pasta antiga (os estudos ficam guardados à parte, na pasta `.aprova`).
@@ -200,6 +200,13 @@ O robô [`publicar.yml`](.github/workflows/publicar.yml) cria a etiqueta `v1.9.1
 
 Em até 12 horas (ou na hora, em *Ajustes → Atualizações → Procurar atualização*), quem tem o Aprova vê o aviso no Início. O app baixa o .zip da versão, confere se ela é mesmo mais nova e deixa tudo pronto; a troca dos arquivos acontece ao reabrir, pelo `iniciar.pyw`, que guarda uma cópia da versão anterior em `.aprova/atualizacao/anterior` e só reinstala bibliotecas se o `requirements.txt` mudou. O `ranking.json` e a pasta `.venv` nunca são trocados.
 
+**No Android**, o `nova_versao.py` diz qual dos dois caminhos a versão vai seguir:
+
+- **Atualização leve (o normal):** o app baixa o mesmo .zip de 2 MB, guarda a versão nova numa pasta à parte e o [`celular.py`](celular.py) abre ela no lugar da que veio no APK. Se ela não abrir, volta para a anterior.
+- **APK inteiro:** quando mudam as bibliotecas, as permissões ou o Flet no `pyproject.toml`. O número em `aprova/base_celular.json` sobe sozinho, e o app baixa o APK da página da versão e abre a tela de instalar.
+
+O robô [`teste-android.yml`](.github/workflows/teste-android.yml) usa o app num Android de verdade (emulador) e confere os dois caminhos e a volta automática. Ele roda nos ramos que mexem na atualização, e também pela aba *Actions*.
+
 **Mudou o guia (`docs/MANUAL.md`)?** Rode `python ferramentas/manual_html.py` para atualizar a página do guia no site (`docs/manual.html`; precisa do pacote `markdown`).
 
 **Avisar de uma novidade sem lançar versão** (ex.: vídeo novo): ponha um campo `destaque` no `docs/versao.json` com `id`, `titulo`, `texto`, `fala` (o que o personagem diz), `itens` (até 6), `botao`, `link` (só endereços do site, `https://natanaelsantz.github.io/aprova/...`) e, se quiser, `ate` (data em que some, `AAAA-MM-DD`). Da 1.33 em diante, o app mostra uma janela com o personagem da pessoa uma vez e deixa um cartão no Início até ela assistir ou fechar. Para avisar de novo, troque o `id`. O `nova_versao.py` mantém o destaque nas versões seguintes. As regras estão em [`aprova/destaque.py`](aprova/destaque.py).
@@ -222,7 +229,8 @@ aprova/
   ranking.py      cliente do servidor (login, papéis, ranking, grupos, fórum, convites)
   convite.py      link de convite, endereço aprova://, imagem com QR code
   marcador.py     marcar PDF: destaque, sublinhado, notas e salvar (editável ou fixo)
-  atualizar.py    atualização automática (versao.json, download e troca ao reabrir)
+  atualizar.py    atualização automática (versao.json, download, troca ao reabrir e volta automática)
+  android.py      conversa com o Android: reabrir o app e abrir o instalador
   fontes.py       busca central: sites das bancas, internet e PCI
   coleta.py       "Encher a biblioteca": provas de um concurso em lote
   pdfprova.py     texto, questões e gabarito dos PDFs
@@ -233,6 +241,7 @@ supabase/         ranking.sql: tabelas, papéis e regras de acesso do servidor
 docs/             site no GitHub Pages (página do app, do convite, versao.json) e o guia completo
 ferramentas/      nova_versao.py (publicar atualização), conferir_sites.py, tiras_site.py (bonecos do site), abertura e instalação do Python
 iniciar.pyw       abre o app sem console e instala o que faltar
+celular.py        ponto de partida no celular: escolhe entre a versão do APK e a baixada depois
 tests/            testes, servidor falso do Supabase e capturas de tela
 ```
 
@@ -253,6 +262,7 @@ As regras do servidor também podem ser testadas num PostgreSQL de verdade:
 
 | Versão | O que chegou |
 |---|---|
+| **1.37.0** | **O Aprova do celular se atualiza sozinho**: baixa só o que mudou (uns 2 MB, antes eram 170 MB) e entra na versão nova ao reabrir, sem navegador nem tela de instalar; quando precisa do app inteiro, baixa por dentro do Aprova, continua de onde parou e abre a instalação; se a versão nova não abrir, volta sozinho para a anterior |
 | **1.36.0** | **Instrutores recomendam concursos** (o administrador libera em Admin → Usuários): a turma vê num cartão no Início, em Concursos → Recomendados e no grupo; **personagem redesenhado**: itens, roupas, cabelos e braços com muito mais detalhe, calçados, degradê, longo ondulado, camisa social, blusa listrada, celular e prancheta, e o criador mostra a miniatura de cada opção; campos e abas do celular mais limpos |
 | **1.35.0** | **Salário e inscrição de cada cargo**: ao abrir um concurso, a faixa de salário e a tabela dos cargos com vagas, escolaridade, salário e o valor da inscrição de cada um (a taxa sai do nível do cargo); vídeo das novidades com a barra de progresso certa |
 | **1.34.0** | **Valor da inscrição** no texto de cada concurso (a taxa para fazer a prova); **Pedir para criarem o personagem** (Admin → Personagens): quem está com o boneco sorteado recebe um convite; site repaginado com mais animações |

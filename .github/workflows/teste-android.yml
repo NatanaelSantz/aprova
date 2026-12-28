@@ -82,3 +82,49 @@ jobs:
           name: android-fotos
           path: /tmp/teste/fotos
           retention-days: 14
+
+  # o teste acima usa um Android de computador (x86_64); aqui confere que os APKs dos celulares de verdade também saem
+  apk-dos-celulares:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Montar para os celulares (64 e 32 bits)
+        run: |
+          pip install "flet[cli]==1.0.5"
+          for tentativa in 1 2 3; do
+            flet build apk --yes --no-rich-output --skip-flutter-doctor --split-per-abi --cleanup-packages \
+              --arch arm64-v8a armeabi-v7a --build-version 0.0.1 --build-number 1 -v && exit 0
+            echo "::warning::A montagem falhou (tentativa $tentativa de 3)."
+          done
+          exit 1
+
+      - name: Conferir o que veio dentro
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          python - <<'PY'
+          import glob, zipfile, io, sys
+          ruins = []
+          apks = [a for a in glob.glob("build/apk/*.apk") if "arm" in a]
+          for a in apks:
+              z = zipfile.ZipFile(a)
+              n = z.namelist()
+              app = zipfile.ZipFile(io.BytesIO(z.read("assets/app.zip"))).namelist()
+              libs = zipfile.ZipFile(io.BytesIO(z.read("assets/sitepackages.zip"))).namelist()
+              ok = {"libpyjni": any(x.endswith("libpyjni.so") for x in n), "jnius": any(x.startswith("jnius") for x in libs),
+                    "celular": "celular.pyc" in app, "main": "main.pyc" in app, "base": "aprova/base_celular.json" in app}
+              print(a, round(sum(i.compress_size for i in z.infolist()) / 1e6), "MB", ok)
+              ruins += [a for v in ok.values() if not v]
+          sys.exit(1 if ruins or len(apks) != 2 else 0)
+          PY
+          for f in build/apk/*arm*.apk; do "$BT/aapt" dump permissions "$f"; done
