@@ -32,22 +32,27 @@ class TelaConcursos:
         self.status = ft.Container()
         self._abrir_url: str | None = None
 
-    def preparar(self, abrir: str | None = None, **_):
+        self.carregando_rec = False  # buscando as recomendações dos instrutores
+
+    def preparar(self, abrir: str | None = None, aba: str | None = None, **_):
         self._abrir_url = abrir
+        if aba in ("abertos", "recomendados", "realizados", "bancas"):
+            self.aba = aba
 
     # ------------------------------------------------------------------ layout
 
     def build(self) -> ft.Control:
         app, c = self.app, self.app.c
-        abas = ft.SegmentedButton(
-            selected=[self.aba],
-            segments=[
-                ft.Segment(value="abertos", label=ft.Text("Inscrições abertas")),
-                ft.Segment(value="realizados", label=ft.Text("Já realizados")),
-                ft.Segment(value="bancas", label=ft.Text("Nas bancas")),
-            ],
-            show_selected_icon=False,
-            on_change=self._trocar_aba,
+        from . import recomendados
+
+        n = len(recomendados.novas(app)) if self.aba != "recomendados" else 0
+        nomes = [("abertos", "Inscrições abertas" if app.largo else "Abertas"), ("recomendados", "Recomendados" + (f" ({n})" if n else "")),
+                 ("realizados", "Já realizados" if app.largo else "Realizados"), ("bancas", "Nas bancas" if app.largo else "Bancas")]
+        abas = (
+            ft.SegmentedButton(selected=[self.aba], segments=[ft.Segment(value=k, label=ft.Text(r)) for k, r in nomes], show_selected_icon=False,
+                               on_change=lambda e: self._trocar_aba(e.control.selected[0] if e.control.selected else "abertos"))
+            if app.largo
+            else comp.abas_chips(nomes, self.aba, self._trocar_aba, c, justo=True)
         )
         topo = ft.Row(
             [comp.titulo("Concursos", c, 34 if app.largo else 28), ft.Container(expand=True), abas] if app.largo else [abas],
@@ -58,7 +63,8 @@ class TelaConcursos:
         if not app.largo:
             filhos.append(comp.titulo("Concursos", c, 28))
         filhos.append(topo)
-        filhos.append(self._filtros())
+        if self.aba != "recomendados":
+            filhos.append(self._filtros())
         filhos.append(self.status)
         filhos.append(self.lista)
         self._preencher()
@@ -125,7 +131,7 @@ class TelaConcursos:
             value=self.regiao,
             options=[ft.DropdownOption(key=k, text=v[0]) for k, v in REGIOES.items()],
             on_select=self._trocar_regiao,
-            width=190,
+            width=190 if app.largo else 152,
             dense=True,
             border_radius=10,
             filled=True,
@@ -133,13 +139,13 @@ class TelaConcursos:
         )
         busca = ft.TextField(
             value=self.filtro,
-            hint_text="Filtrar por órgão, cargo ou UF",
+            hint_text="Filtrar por órgão, cargo ou UF" if app.largo else "Órgão, cargo ou UF",
             prefix_icon=ft.Icons.SEARCH,
             border_radius=10,
             filled=True,
             dense=True,
             bgcolor=c["sup"],
-            expand=True if app.largo else None,
+            expand=True,
             on_change=self._filtrar,
         )
         chips = [
@@ -166,7 +172,7 @@ class TelaConcursos:
                 border_side=ft.BorderSide(1, c["borda"]),
             )
         )
-        linha1 = ft.Row([regiao, busca], spacing=10) if app.largo else ft.Column([ft.Row([regiao], spacing=10), busca], spacing=10)
+        linha1 = ft.Row([regiao, busca], spacing=10 if app.largo else 8)
         return ft.Column([linha1, ft.Row(chips, spacing=8, wrap=True, run_spacing=8)], spacing=10)
 
     # ------------------------------------------------------------------ eventos
@@ -177,9 +183,11 @@ class TelaConcursos:
 
         abrir_coleta(self.app, f"{coleta.nome_curto(b.nome)} {coleta.ano_de(b.nome, b.url)}".strip())
 
-    def _trocar_aba(self, e):
-        self.aba = e.control.selected[0] if e.control.selected else "abertos"
+    def _trocar_aba(self, aba: str):
+        self.aba = aba
         self.app.recarregar_tela_sem_perder(self)
+        if self.aba == "recomendados":
+            self.app.page.run_task(self.carregar_recomendados)
         if self.aba == "bancas" and not self.bancas and not self.carregando:
             self.app.page.run_task(self.carregar_bancas)
 
@@ -250,7 +258,17 @@ class TelaConcursos:
         self._preencher()
         self.app.atualizar()
 
+    async def carregar_recomendados(self):
+        self.carregando_rec = True
+        antes = [p["id"] for p in self.app.recomendacoes_cache()]
+        await self.app.carregar_recomendacoes(self.aba == "recomendados")
+        self.carregando_rec = False
+        if self.aba == "recomendados" or antes != [p["id"] for p in self.app.recomendacoes_cache()]:
+            self._preencher()
+            self.app.atualizar()
+
     def ao_mostrar(self):
+        self.app.page.run_task(self.carregar_recomendados)
         if self.aba == "abertos" and self.regiao not in self.abertos and not self.carregando:
             self.app.page.run_task(self.carregar)
         if self.aba == "bancas" and not self.bancas and not self.carregando:
@@ -293,6 +311,12 @@ class TelaConcursos:
     def _preencher(self):
         c = self.app.c
         self.lista.controls.clear()
+        if self.aba == "recomendados":
+            from . import recomendados
+
+            self.status.content = None
+            self.lista.controls.extend(recomendados.aba(self))
+            return
         if self.carregando:
             fonte = "no site da FGV" if self.aba == "bancas" else "no PCI Concursos"
             self.status.content = comp.carregando(f"Buscando concursos {fonte}…", c)
@@ -388,8 +412,13 @@ class TelaConcursos:
             )
 
     def _linha(self, item: Concurso, favorito: bool) -> ft.Control:
+        from . import recomendados
+
         app, c = self.app, self.app.c
         detalhes: list[ft.Control] = []
+        selo = recomendados.selo_na_lista(app, item.url)
+        if selo is not None:
+            detalhes.append(selo)
         if item.vagas:
             detalhes.append(comp.texto(item.vagas, c, 13.5, peso=ft.FontWeight.W_600))
         if item.salario:
@@ -577,6 +606,17 @@ async def abrir_edital(app, concurso: Concurso) -> None:
         app.ir("provas", url=ed.provas_url, rotulo=concurso.nome, termo=concurso.nome.split(" - ")[0].strip())
 
     acoes.append(comp.botao("Buscar provas", buscar_provas, ft.Icons.TRAVEL_EXPLORE))
+    from .. import instrutor
+
+    if app.ranking.eh_instrutor and not instrutor.encerrado(concurso):
+        def recomendar(e):
+            from . import recomendados
+
+            app.page.pop_dialog()
+            recomendados.dialogo(app, concurso)
+
+        acoes.append(comp.botao_contorno("Recomendar à turma", recomendar, ft.Icons.SCHOOL_OUTLINED))
+
     def montar_simulado(e):
         from .montar import abrir_montador
 

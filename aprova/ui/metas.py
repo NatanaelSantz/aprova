@@ -118,7 +118,13 @@ def painel_semana(app, r: dict, com_nota: bool = True) -> ft.Control:
         tooltip="Card da semana para mandar no WhatsApp ou postar",
         padding=ft.Padding.symmetric(vertical=2),
     )
-    linhas.append(ft.Row([comp.apagado(nota, c, 13), ft.Container(expand=True), compartilhar, ajustar], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+    linhas.append(
+        ft.Row([comp.apagado(nota, c, 13), ft.Container(expand=True), compartilhar, ajustar], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        if app.largo
+        # celular: "Meta da semana cumprida!" empurrava o "Ajustar meta" para fora do cartão
+        else ft.Row([comp.apagado(nota, c, 13), ft.Row([compartilhar, ajustar], spacing=14, tight=True)], spacing=14, run_spacing=4, wrap=True,
+                    alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
+    )
     principal = ft.Column(linhas, spacing=6)
 
     rot_r, val_r, exp_r = _ritmo(r)

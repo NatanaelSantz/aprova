@@ -1922,6 +1922,26 @@ def test_personagem_validar_e_desenhar():
     assert len(texto) <= 600, len(texto)
     for k, v in av.validar(maior).items():
         assert _re.fullmatch(r"[a-z_]{1,16}", k) and (not isinstance(v, str) or _re.fullmatch(r"[a-z0-9_-]{0,24}", v))
+    # braço levantado: a mão de baixo some (ficava uma terceira mão na cintura) e aparece a mão aberta do lado da cabeça
+    pele = av._rgb(av.PELES[av.PADRAO["pele"]][0])[:3]
+
+    def pontos_de_pele(img, caixa):
+        return sum(1 for n, cor in img.crop(caixa).getcolors(4000) for _ in range(n) if cor[3] and sum(abs(a - b) for a, b in zip(cor, pele)) < 40)
+    quadril_esq, lado_cabeca = (16, 55, 24, 61), (8, 34, 18, 46)
+    baixo, alto = av.boneco({**av.PADRAO, "item": "nenhum"}), av.boneco({**av.PADRAO, "item": "nenhum"}, braco="aceno")
+    assert pontos_de_pele(baixo, quadril_esq) > 4 and pontos_de_pele(alto, quadril_esq) == 0
+    assert pontos_de_pele(alto, lado_cabeca) > 8 and pontos_de_pele(baixo, lado_cabeca) == 0
+    # o que fica na mão não cobre o rosto; calçado que combina com a roupa; miniaturas do criador
+    for item in ("lapis", "marcatexto", "espada", "cajado", "cafe", "celular"):
+        a, b = (av.boneco({**av.PADRAO, "item": i}).crop((22, 30, 42, 44)).tobytes() for i in (item, "nenhum"))
+        assert a == b, item
+    from aprova import avatar_pecas as pecas
+
+    assert [pecas.calcado_de({"roupa": r}) for r in ("terno", "farda", "moletom")] == ["social", "bota", "tenis"] and pecas.calcado_de({"roupa": "terno", "calcado": "chinelo"}) == "chinelo"
+    for chave, opcoes in av.CATEGORIAS.items():
+        for valor, _ in opcoes:
+            mini = Image.open(_io.BytesIO(av.miniatura(av.PADRAO, chave, valor)))
+            assert mini.size == (av.MINI, av.MINI) and mini.convert("RGBA").getbbox(), (chave, valor)
     # busto: cabelo alto (black power) ou chapéu cabem no recorte
     for alto in ({"cabelo": "afro"}, {"cabelo": "moicano"}, {"acessorio": "chapeu"}):
         busto = Image.open(_io.BytesIO(av.rosto({**av.PADRAO, **alto}, 1, piscar=False))).convert("RGBA")
@@ -3233,6 +3253,43 @@ for largura in (1280, 400):
         vistas.append(f"pedido_personagem@{largura}")
     except Exception as e:
         falhas.append(f"pedido de personagem ({largura}px): {type(e).__name__}: {e}")
+    try:
+        from aprova.ui import recomendados as rec
+        from aprova import instrutor
+        from aprova.pci import Concurso
+        x = Concurso(nome="TJSP - Tribunal", url="https://www.pciconcursos.com.br/noticias/tjsp", uf="SP", vagas="10 vagas", salario="até R$ 9", cargos="Escrevente", prazo_fim="2099-01-10")
+        for k, v in (("ranking_refresh", "r"), ("ranking_usuario", "0" * 8 + "-0000-0000-0000-" + "0" * 12), ("ranking_instrutor", "Instrutora")):
+            app.ranking.aj.set(k, v)
+        ana = "1" * 8 + "-1111-1111-1111-" + "1" * 12
+        app.aj.set("recomendacoes_vistas", [])
+        app.ranking._instrutores = (9e12, {ana: {"titulo": "Instrutora", "area": "Português"}})
+        def post(i, autor, meu, conc=x):
+            return {"id": i, "codigo": "TURMA-1", "autor": autor, "apelido": "Ana", "avatar": None, "criado_em": f"2026-12-2{i}", "uteis": 2, "util_meu": False, "meu": meu,
+                    "recomendacao": instrutor.ler_plano(instrutor.montar(conc, "Bora!", ["vagas"])["plano"])}
+        app._recomendacoes = (9e12, [post(1, ana, False), post(2, app.ranking.usuario_id, True, Concurso(nome="Velho", url="https://www.pciconcursos.com.br/noticias/velho", prazo_fim="2020-01-01"))])
+        assert rec.cartao_inicio(app) and rec.quem_recomendou(app) == "Ana"
+        t = app._tela("concursos")
+        t.aba = "recomendados"
+        t.build()
+        assert len(t.lista.controls) == 3, len(t.lista.controls)
+        assert rec.selo_na_lista(app, x.url) is not None and rec.selo_na_lista(app, "https://outro") is None
+        assert rec.novas(app) == [] and rec.cartao_inicio(app) == []  # viu na aba: sai do Início
+        rec.corpo_do_post(app._tela("grupos"), post(3, ana, False))
+        rec.dialogo(app)
+        rec.dialogo(app, x)
+        t.aba = "abertos"
+        vistas.append(f"recomendados@{largura}")
+    except Exception as e:
+        falhas.append(f"recomendados ({largura}px): {type(e).__name__}: {e} {traceback.format_exc()[-400:]}")
+    for k in ("ranking_refresh", "ranking_usuario", "ranking_instrutor"):
+        app.ranking.aj.set(k, "")
+    app._recomendacoes = (0.0, [])
+    from aprova.ui.personagem import ABAS_CRIADOR, abrir_criador
+    for aba_criador, _ in ABAS_CRIADOR:
+        try:
+            abrir_criador(app, aba=aba_criador)
+        except Exception as e:
+            falhas.append(f"criador/{aba_criador} ({largura}px): {type(e).__name__}: {e}")
     for chave, *_ in app.destinos():
         tela = app._tela(chave)
         abas = {"painel": [k for k, _ in painel.ABAS], "estudar": ["biblioteca", "revisao", "duvidas", "discursiva", "pdfs"]}.get(chave, [None])
@@ -3264,6 +3321,83 @@ def test_todas_as_telas_montam(tmp_path):
     resultado = json.loads(saida.stdout.strip().splitlines()[-1])
     assert resultado["falhas"] == [], resultado["falhas"]
     assert len(resultado["vistas"]) >= 2 * 15
+
+
+def test_instrutor_recomenda_concurso(tmp_path):
+    """1.36: o admin libera o instrutor, ele recomenda um concurso para as turmas dele e só os membros veem."""
+    import sys
+    from datetime import date
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from servidor_falso import CHAVE, ServidorFalso
+
+    from aprova import config, falas, instrutor, ranking
+    from aprova.pci import Concurso
+
+    uid = "0a1b2c3d-4e5f-6789-abcd-ef0123456789"
+    assert instrutor.uid_de(instrutor.chave_de(uid)) == uid and instrutor.uid_de("inst_abc") is None and instrutor.uid_de("giphy") is None
+    c = Concurso(nome="TJSP - Tribunal de Justiça", url="https://www.pciconcursos.com.br/noticias/tjsp-abre", uf="SP", vagas="132 vagas", salario="até R$ 9.856,95", prazo_fim="2099-12-10")
+    # o que vem de outra pessoa passa por conferência: endereço de fora, nome vazio e datas estranhas ficam de fora
+    assert instrutor.limpar_concurso({"nome": "x", "url": "https://golpe.com/pciconcursos.com.br/"}) is None
+    assert instrutor.limpar_concurso({"nome": "x", "url": "javascript:alert(1)"}) is None and instrutor.limpar_concurso({"url": c.url}) is None
+    assert instrutor.limpar_concurso({"nome": "x", "url": c.url, "prazo_fim": "ontem", "cargos": "y" * 999}).cargos == "y" * 240
+    assert instrutor.ler_plano({"meta_horas": 10}) is None and instrutor.ler_plano("{lixo") is None
+    m = instrutor.montar(c, "  Vale   a pena ", ["vagas", "inventado", "vagas"])
+    assert m["plano"]["nota"] == "Vale a pena" and m["plano"]["motivos"] == ["vagas"] and c.url in m["texto"]
+    assert instrutor.encerrado(Concurso(nome="a", url=c.url, prazo_fim="2026-01-01"), date(2026, 1, 2)) and not instrutor.encerrado(Concurso(nome="a", url=c.url))
+
+    srv = ServidorFalso().iniciar()
+    try:
+        def conta(nome):
+            r = ranking.Ranking(config.Ajustes(tmp_path / f"{nome}.json"), {"url": srv.url, "chave": CHAVE})
+            r.criar_conta(f"{nome}@exemplo.com", "segredo1", nome)
+            return r
+
+        chefe, ana, beto, fora = conta("Chefe"), conta("AnaP"), conta("Beto"), conta("Fora")
+        assert chefe.eh_admin
+        t1, t2 = ana.criar_grupo("Turma Um"), ana.criar_grupo("Turma Dois")
+        beto.entrar_grupo(t1)
+        with pytest.raises(ranking.ErroRanking, match="instrutores"):
+            ana.recomendar([t1], c)
+        with pytest.raises(ranking.ErroRanking):
+            ana.definir_instrutor(ana.usuario_id, "Português")  # ninguém se libera sozinho
+        chefe.definir_instrutor(ana.usuario_id, "Português", "Instrutora")
+        assert next(u for u in chefe.usuarios() if u["apelido"] == "AnaP")["instrutor"] == {"titulo": "Instrutora", "area": "Português"}
+        assert not ana.eh_instrutor and ana.instrutores(forcar=True) and ana.eh_instrutor and ana.nome_do_papel == "Instrutora"
+        assert instrutor.titulo_do(ana.instrutor_de(ana.usuario_id)) == "Instrutora · Português"
+        assert ana.recomendar([t1, t2], c, "Mesma banca do simulado", ["banca"]) == 2
+        with pytest.raises(ranking.ErroRanking, match="já recomendou"):
+            ana.recomendar([t1], c)
+        with pytest.raises(ranking.ErroRanking):
+            ana.recomendar([], c)
+        with pytest.raises(ranking.ErroRanking):
+            ana.recomendar([t1], Concurso(nome="Outro", url="https://exemplo.com/x"))
+        # o aluno vê uma vez, com o recado; quem não é da turma não vê
+        recs = beto.recomendacoes()
+        assert [r["recomendacao"]["nota"] for r in recs] == ["Mesma banca do simulado"] and not recs[0]["meu"] and fora.recomendacoes() == []
+        item = instrutor.agrupar(ana.recomendacoes())[0]  # as duas turmas viram um item só para quem recomendou
+        assert sorted(item["codigos"]) == sorted([t1, t2]) and item["minha"] and len(item["autores"]) == 1 and not item["encerrado"]
+        # na conversa do grupo a mensagem vem com a recomendação (e sem virar plano de estudo)
+        post = next(p for p in beto.forum(t1) if p["tipo"] == "material")
+        assert post["recomendacao"]["concurso"].nome == c.nome and post["plano"] is None and beto.forum(t1, "plano") == []
+        # tenho interesse
+        beto.forum_util(recs[0]["id"], True)
+        assert beto.recomendacoes()[0]["util_meu"] and ana.interessados([p["id"] for p in item["posts"]]) == ["Beto"]
+        # quem não é instrutor não consegue forjar: a mensagem fica, mas não vira recomendação para ninguém
+        beto._pedir("POST", "/rest/v1/forum_posts", json={"codigo": t1, "autor": beto.usuario_id, "tipo": "material", **instrutor.montar(Concurso(nome="Falso", url=c.url + "-falso"))},
+                    cabecalhos={"Prefer": "return=minimal"})
+        assert len(ana.recomendacoes([t1])) == 1
+        assert [p["recomendacao"] for p in ana.forum(t1) if p["titulo"].endswith("Falso")] == [None]
+        # o admin tira: as recomendações deixam de valer
+        chefe.definir_instrutor(ana.usuario_id, None)
+        beto._instrutores = (0.0, {})
+        assert beto.recomendacoes() == [] and ana.instrutores(forcar=True) == {} and not ana.eh_instrutor
+        ana.sair()
+        assert ana.nome_do_papel == "Aluno"
+    finally:
+        srv.parar()
+    assert any("AnaP recomendou" in f for f, _ in falas.do_dia({"recomendado": "AnaP"}))
+    assert instrutor.nomes([{"apelido": "Ana"}, {"apelido": "Beto"}]) == "Ana e Beto" and instrutor.nomes([{"apelido": x} for x in "abcd"]) == "a, b e mais 2"
 
 
 def test_destaque_do_site(monkeypatch):

@@ -102,7 +102,7 @@ def do_dia(ctx: dict) -> list[tuple[str, str]]:
     """Lembretes que dependem do dia: revisão esperando, meta de hoje, sequência, hora.
 
     ctx: hora (0-23), revisao (questões para revisar hoje), meta_hoje e feito_hoje (segundos), sequencia (dias),
-    dias_prova e concurso (Meu concurso, quando tem data)."""
+    dias_prova e concurso (Meu concurso, quando tem data), recomendado (quem recomendou um concurso que você ainda não viu)."""
     falas: list[tuple[str, str]] = []
     hora = ctx.get("hora", 12)
     n = ctx.get("revisao", 0)
@@ -125,6 +125,8 @@ def do_dia(ctx: dict) -> list[tuple[str, str]]:
             falas.append((f"Faltam {dias} dias para a prova do {concurso}. Reta final, {{nome}}!", "pulo"))
         else:
             falas.append((f"Faltam {dias} dias para a prova do {concurso}. Cada dia conta, {{nome}}.", ""))
+    if ctx.get("recomendado"):
+        falas.append((f"{ctx['recomendado']} recomendou um concurso pra você. Já deu uma olhada, {{nome}}?", "aceno"))
     seq = ctx.get("sequencia", 0)
     if seq >= 3:
         falas.append((f"{seq} dias seguidos estudando! Não quebra a corrente, hein.", "pulo"))

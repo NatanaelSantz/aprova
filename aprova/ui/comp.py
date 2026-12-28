@@ -142,8 +142,8 @@ def rotulo(texto_: str, c: dict, cor: str | None = None) -> ft.Text:
     return ft.Text(texto_, size=13, weight=ft.FontWeight.W_600, color=cor or c["texto2"])
 
 
-def abas_chips(abas: list[tuple[str, str]], atual: str, ao_trocar, c: dict) -> ft.Row:
-    """Abas para telas estreitas (celular): pílulas que quebram a linha, todas à vista."""
+def abas_chips(abas: list[tuple[str, str]], atual: str, ao_trocar, c: dict, justo: bool = False) -> ft.Row:
+    """Abas para telas estreitas (celular): pílulas que quebram a linha, todas à vista. justo: mais compactas (4 numa linha)."""
 
     def aba(chave: str, rotulo: str) -> ft.Control:
         sel = chave == atual
@@ -152,12 +152,12 @@ def abas_chips(abas: list[tuple[str, str]], atual: str, ao_trocar, c: dict) -> f
             bgcolor=c["tinta"] if sel else c["sup"],
             border=ft.Border.all(1, c["tinta"] if sel else c["borda"]),
             border_radius=999,
-            padding=ft.Padding.symmetric(horizontal=14, vertical=7),
+            padding=ft.Padding.symmetric(horizontal=11 if justo else 14, vertical=7),
             on_click=lambda e, k=chave: ao_trocar(k),
             ink=True,
         )
 
-    return ft.Row([aba(k, v) for k, v in abas], wrap=True, spacing=6, run_spacing=6)
+    return ft.Row([aba(k, v) for k, v in abas], wrap=True, spacing=5 if justo else 6, run_spacing=6)
 
 
 def bolha_icone(icone, c: dict, marcada: bool = False, tamanho: int = 36, icone_marcado=None) -> ft.Container:

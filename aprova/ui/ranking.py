@@ -378,8 +378,8 @@ class SecaoRanking:
             partes.append("Você está na frente de todo mundo.")
         v = self._variacao(eu)
         if v is not None and self.periodo == "semana":
-            partes.append(f"Subiu {v} posição{'ões' if v != 1 else ''} desde a semana passada." if v > 0 else
-                          f"Desceu {-v} posição{'ões' if v != -1 else ''} desde a semana passada." if v < 0 else "Mesma posição da semana passada.")
+            partes.append(f"Subiu {v} posiç{'ões' if v != 1 else 'ão'} desde a semana passada." if v > 0 else
+                          f"Desceu {-v} posiç{'ões' if v != -1 else 'ão'} desde a semana passada." if v < 0 else "Mesma posição da semana passada.")
         elif self.anteriores is not None and self.periodo == "semana":
             partes.append("Você não estava no ranking na semana passada.")
         return " ".join(partes)

@@ -9,8 +9,9 @@ Desenho em duas etapas:
 1. o boneco é montado numa grade de 32 x 40 com moldes em texto (cada letra é uma cor e um
    material: pele, cabelo, roupa, metal, acessório, óculos, item...);
 2. a grade é dobrada para 64 x 80 com o EPX (que arredonda as diagonais sem borrar) e ganha os
-   detalhes finos: olhos com íris, brilho e cílios, boca, bochechas, fios e brilho no cabelo,
-   sombra e luz nas roupas, sombra do cabelo na testa e um contorno colorido de 1 pixel.
+   detalhes finos: olhos com íris, brilho e cílios, boca, bochechas, sombra e luz nas roupas,
+   sombra do cabelo na testa e um contorno colorido de 1 pixel. Os itens da mão, os calçados, os
+   detalhes das roupas, os cachos e os braços levantados têm desenho próprio (avatar_pecas.py).
 No fim, a imagem é ampliada sem borrar (cada pixel vira um quadradinho).
 
 Animações (WebP animado, que o app mostra sozinho): parado (respira e pisca), aceno,
@@ -27,6 +28,8 @@ import time
 from functools import lru_cache
 
 from PIL import Image
+
+from . import avatar_pecas as pecas
 
 W, H = 32, 40  # grade de montagem
 W2, H2 = 64, 80  # grade final (com os detalhes)
@@ -51,7 +54,7 @@ CORES_ROUPA = [("#2340A8", "Azul Aprova"), ("#C2413A", "Vermelho"), ("#2E8B57", 
 CORES_CALCA = [("#2F3B5C", "Jeans"), ("#2A2D3A", "Preta"), ("#6B7280", "Cinza"), ("#C9B48C", "Bege"), ("#6B4A2E", "Marrom"),
                ("#4A5D3A", "Verde-oliva"), ("#EDEDED", "Branca")]
 
-CABELOS = [("curto", "Curto"), ("lateral", "Repartido de lado"), ("espetado", "Espetado"), ("moicano", "Moicano"), ("longo", "Longo"),
+CABELOS = [("curto", "Curto"), ("lateral", "Repartido de lado"), ("espetado", "Espetado"), ("moicano", "Moicano"), ("degrade", "Degradê"), ("longo", "Longo"), ("ondulado", "Longo ondulado"),
            ("franja", "Chanel"), ("coque", "Coque"), ("rabo", "Rabo de cavalo"), ("chiquinhas", "Maria-chiquinha"), ("trancas", "Tranças"),
            ("cacheado", "Cacheado"), ("afro", "Black power"), ("entradas", "Com entradas"), ("calvo", "Calvo"),
            ("careca", "Careca")]
@@ -59,7 +62,7 @@ BARBAS = [("nenhuma", "Sem barba"), ("por_fazer", "Por fazer"), ("bigode", "Bigo
 OLHOS = [("normal", "Normal"), ("feliz", "Feliz"), ("determinado", "Determinado"), ("sonolento", "Sonolento"), ("piscadinha", "Piscadinha")]
 BOCAS = [("sorriso", "Sorriso"), ("sorrisao", "Sorrisão"), ("neutra", "Séria"), ("lingua", "Língua de fora"), ("surpresa", "Surpresa")]
 MARCAS = [("nenhuma", "Nada"), ("sardas", "Sardas"), ("pinta", "Pinta"), ("corado", "Bochecha corada"), ("curativo", "Curativo")]
-ROUPAS = [("moletom", "Moletom"), ("camiseta", "Camiseta"), ("regata", "Regata"), ("jaqueta", "Jaqueta"), ("vestido", "Vestido"),
+ROUPAS = [("moletom", "Moletom"), ("camiseta", "Camiseta"), ("listrada", "Blusa listrada"), ("camisa", "Camisa social"), ("regata", "Regata"), ("jaqueta", "Jaqueta"), ("vestido", "Vestido"),
           ("terno", "Terno"), ("toga", "Toga"), ("farda", "Farda"), ("jaleco", "Jaleco"), ("manto", "Manto de mago"), ("armadura", "Armadura")]
 ACESSORIOS = [("nenhum", "Nenhum"), ("bone", "Boné"), ("gorro", "Gorro"), ("capelo", "Capelo de formatura"), ("coroa", "Coroa"), ("tiara", "Tiara"),
               ("chapeu", "Chapéu de mago"), ("viking", "Capacete viking"), ("fone", "Fone"), ("laco", "Laço"), ("flor", "Flor"),
@@ -70,18 +73,20 @@ CORES_OCULOS = [("#2A2A36", "Preto"), ("#6B4A2E", "Tartaruga"), ("#D9A21C", "Dou
                 ("#2F6BD8", "Azul"), ("#E56FA5", "Rosa"), ("#F2F2F2", "Branco")]
 EXTRAS = [("nenhum", "Nada"), ("cachecol", "Cachecol"), ("medalha", "Medalha"), ("gravata", "Gravata-borboleta"), ("colar", "Colar"),
           ("capa", "Capa de herói"), ("mochila", "Mochila")]
-ITENS = [("nenhum", "Nada"), ("livro", "Livro"), ("vade", "Vade Mecum"), ("lapis", "Lápis gigante"), ("marcatexto", "Marca-texto"),
-         ("cafe", "Café"), ("diploma", "Diploma"), ("trofeu", "Troféu"), ("espada", "Espada"), ("cajado", "Cajado")]
+ITENS = [("nenhum", "Nada"), ("livro", "Livro"), ("vade", "Vade Mecum"), ("prancheta", "Prancheta"), ("lapis", "Lápis gigante"), ("marcatexto", "Marca-texto"),
+         ("cafe", "Café"), ("diploma", "Diploma"), ("trofeu", "Troféu"), ("celular", "Celular"), ("espada", "Espada"), ("cajado", "Cajado")]
+CALCADOS = [("auto", "Combina com a roupa"), ("tenis", "Tênis branco"), ("tenis_cor", "Tênis colorido"), ("bota", "Bota"), ("social", "Sapato social"),
+            ("chinelo", "Chinelo")]
 CORPOS = [("magro", "Magro"), ("medio", "Médio"), ("forte", "Forte"), ("gordinho", "Gordinho")]
 CENARIOS = [("biblioteca", "Biblioteca"), ("floresta", "Floresta"), ("noite", "Noite na cidade"), ("castelo", "Castelo"), ("sala", "Sala de aula")]
 
-CATEGORIAS = {"corpo": CORPOS, "cabelo": CABELOS, "barba": BARBAS, "olhos": OLHOS, "boca": BOCAS, "marca": MARCAS, "roupa": ROUPAS, "acessorio": ACESSORIOS, "oculos": OCULOS, "extra": EXTRAS, "item": ITENS,
+CATEGORIAS = {"corpo": CORPOS, "cabelo": CABELOS, "barba": BARBAS, "olhos": OLHOS, "boca": BOCAS, "marca": MARCAS, "roupa": ROUPAS, "calcado": CALCADOS, "acessorio": ACESSORIOS, "oculos": OCULOS, "extra": EXTRAS, "item": ITENS,
               "cenario": CENARIOS}
 CORES = {"pele": PELES, "cor_cabelo": CORES_CABELO, "cor_olhos": CORES_OLHOS, "cor_roupa": CORES_ROUPA, "cor_calca": CORES_CALCA,
          "cor_oculos": CORES_OCULOS}
 
 PADRAO = {"v": 1, "corpo": "medio", "pele": 1, "cabelo": "curto", "cor_cabelo": 1, "barba": "nenhuma", "olhos": "normal", "cor_olhos": 0,
-          "boca": "sorriso", "marca": "nenhuma", "roupa": "moletom", "cor_roupa": 0, "cor_calca": 0,
+          "boca": "sorriso", "marca": "nenhuma", "roupa": "moletom", "cor_roupa": 0, "cor_calca": 0, "calcado": "auto",
           "acessorio": "nenhum", "oculos": "nenhum", "cor_oculos": 0, "extra": "nenhum", "item": "livro", "cenario": "biblioteca",
           "usar_foto": False, "foto": 0, "t": 0}
 
@@ -153,7 +158,8 @@ def _rgb(h: str) -> tuple[int, int, int, int]:
 
 
 def _mistura(a, b, t: float):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3)) + (255,)
+    # conta aberta (sem laço): é chamada centenas de milhares de vezes por animação
+    return (round(a[0] + (b[0] - a[0]) * t), round(a[1] + (b[1] - a[1]) * t), round(a[2] + (b[2] - a[2]) * t), 255)
 
 
 def _escura(c, t=0.2):
@@ -217,22 +223,24 @@ CORPO = {
 ROUPA_MOLDES = {
     "camiseta": {
         24: "....ccSSSScc....",
-        25: ".cccccSSccccccc.",
+        25: ".ccccccSScccccc.",
         26: ".CccccccccccccC.",
         27: ".ssccccccccccss.",
     },
     "moletom": {
         23: "....CC....CC....",
         24: "....ccCSSCcc....",
-        25: ".ccccdcccdccccc.",
-        26: ".CcccdcccdccccC.",
+        25: ".cccccccccccccc.",
+        26: ".CccccccccccccC.",
         27: ".CccccccccccccC.",
         28: ".ssccCCCCCCccss.",
         29: ".ssCcCccccCccss.",
     },
+    "listrada": {24: "....ccSSSScc...."},
+    "camisa": {24: "....ccSSSScc....", 25: ".ccccccSScccccc."},
     "vestido": {
         24: "....ccSSSScc....",
-        25: ".SScccccccccSS..",
+        25: ".SSccccccccccSS.",
         26: ".SSccccccccccSS.",
         27: ".SsccccccccccsS.",
         30: "...cCcccccccc...",
@@ -242,12 +250,6 @@ ROUPA_MOLDES = {
         34: "....sSs..sSs....",
     },
     "terno": {
-        24: "....ccwwwwcc....",
-        25: ".ccccwwddwwcccc.",
-        26: ".CcccwwddwwcccC.",
-        27: ".CcccwwddwwcccC.",
-        28: ".sscccwddwcccss.",
-        29: ".ssCcccwwccccss.",
         31: "....CCCCCCCC....",
         32: "....CCCCCCCC....",
         33: "....CCC..CCC....",
@@ -354,10 +356,10 @@ CABELO_FRENTE = {
         14: "..hhhhhhhhhhhh..",
         15: "..hhhhH.hhhhhh..",
         16: "..hhh......hhh..",
-        17: "..hh........hh..",
-        18: "..hh........hh..",
-        19: "..hH........Hh..",
-        20: "..H..........H..",
+        17: ".hhh........hhh.",
+        18: ".hhh........hhh.",
+        19: ".hhH........Hhh.",
+        20: ".hH..........Hh.",
     },
     "franja": {
         11: "....hhhhhhhh....",
@@ -482,6 +484,40 @@ CABELO_FRENTE = {
         16: ".hh..........hh.",
         17: "..h..........h..",
     },
+    "degrade": {  # cachos em cima e a lateral sumindo aos poucos ("z")
+        8: ".....hhhhhh.....",
+        9: "...hhhhhhhhhh...",
+        10: "...hhhhhhhhhhh..",
+        11: "..hhhhhhhhhhhh..",
+        12: "..zhhhhhhhhhhz..",
+        13: "..zhhhhhhhhhhz..",
+        14: "..zzhhhhhhhhzz..",
+        15: "..z..........z..",
+        16: "..z..........z..",
+        17: "..z..........z..",
+        18: "..z..........z..",
+    },
+    "ondulado": {  # repartido de lado, com a mecha da frente descendo e as ondas por cima dos ombros
+        10: "....hhhhhhhh....",
+        11: "..hhhhhhhhhhhh..",
+        12: ".hhhhhhhhhhhhhh.",
+        13: ".hhhhhhhhhhhhhh.",
+        14: ".hhhhhhhhhhhhhh.",
+        15: ".hhhhhhhhh.hhhh.",
+        16: ".hhhhhhh....hhh.",
+        17: ".hhh.........hh.",
+        18: ".hh..........hh.",
+        19: ".hh..........hh.",
+        20: ".hh..........hh.",
+        21: ".hhh........hhh.",
+        22: ".hhh........hhh.",
+        23: ".hhh........hhh.",
+        24: "..hhh......hhh..",
+        25: "..hhh......hhh..",
+        26: ".hhh........hhh.",
+        27: "..hh........hh..",
+        28: "..h..........h..",
+    },
     "careca": {},
 }
 
@@ -509,6 +545,7 @@ CABELO_ATRAS = {
     }, 6),
     "lateral": {13: "..............h.", 14: "..............h."},
     "longo": {**{13: ".hhhhhhhhhhhhhh."}, **{y: ".hh..........hh." for y in range(14, 28)}, 28: ".HH..........HH."},
+    "ondulado": {**{y: "hhhhhhhhhhhhhhhh" if y % 4 in (1, 2) else ".hhhhhhhhhhhhhh." for y in range(13, 27)}, 27: "hhhh........hhhh", 28: ".hh..........hh."},
     "franja": {y: ".h............h." for y in range(13, 21)},
     "rabo": {12: "..............h.", 13: ".............hhh", **{y: "..............hH" for y in range(14, 22)}, 22: "..............H."},
     "cacheado": {
@@ -525,7 +562,7 @@ CABELO_ATRAS = {
 
 # acessórios da cabeça: (molde, corta) — corta = some o cabelo acima desta linha (o chapéu cobre)
 ACESSORIO_MOLDES = {
-    "bone": ({10: "....aaaaaaaa....", 11: "...aaaaaaaaaa...", 12: "..aaaaaAAaaaaa..", 13: "..aaaaaaaaaaaa..", 14: ".dddddddddddddd."}, 15),
+    "bone": ({10: "....aaaaaaaa....", 11: "...aaaaaaaaaa...", 12: "..aaaaaaaaaaaa..", 13: "..aaaaaaaaaaaa..", 14: ".dddddddddddddd."}, 15),
     "gorro": ({6: ".......dd.......", 7: "......dddd......", 8: ".....aaaaaa.....", 9: "....aaaaaaaa....", 10: "...aaaaaaaaaa...",
                11: "..aaaaaaaaaaaa..", 12: "..AAAAAAAAAAAA..", 13: "..AAAAAAAAAAAA.."}, 14),
     "capelo": ({8: "...aaaaaaaaaa...", 9: ".aaaaaAaaaaaaaa.", 10: "...aaaaaaaaaa..d", 11: "....aaaaaaaa...d", 12: "...............d",
@@ -601,13 +638,8 @@ LENTES = {"escuro": "#1C2030", "coracao": "#F06A9E", "visor": "#3FD0E6"}
 OLHO_X, OLHO_Y, BOCA_Y = (24, 35), 34, 41  # na grade final: olhos de 5 x 6 e a boca
 OCULOS_COBREM_OLHOS = {"escuro", "coracao", "visor"}
 
-# pescoço e costas: (na frente, atrás do corpo)
+# ombros e costas: (na frente, atrás do corpo); o que vai no pescoço (cachecol, medalha...) está em avatar_pecas.PESCOCO
 EXTRA_MOLDES = {
-    "cachecol": ({23: "....aaaaaaaa....", 24: "....aAaAaAaA....", 25: ".....aA.........", 26: ".....Aa.........", 27: ".....aA........."}, {}),
-    "medalha": ({24: ".....A....A.....", 25: "......A..A......", 26: ".......AA.......", 27: "......aaaa......", 28: "......aaaa......",
-                 29: ".......aa......."}, {}),
-    "gravata": ({24: ".....aaAAaa.....", 25: "......a..a......"}, {}),
-    "colar": ({24: "....a......a....", 25: ".....a....a.....", 26: "......aAAa......"}, {}),
     "capa": ({23: "....aa....aa....", 24: "..aaaaadda.aaa..", 25: ".aaA........Aaa."},  # manto nos ombros e o broche
              {24: "...aaaaaaaaaa...", 25: "..aaaaaaaaaaaa..", 26: "aaaaaaaaaaaaaaaa", 27: "AaaaaaaaaaaaaaaA",
               28: "AaaaaaaaaaaaaaaA", 29: "AaaaaaaaaaaaaaaA", 30: "AaaaaaaaaaaaaaaA", 31: "AaAaaaaaaaaaaAaA",
@@ -615,36 +647,8 @@ EXTRA_MOLDES = {
     "mochila": ({**{y: "....a......a...." for y in range(24, 30)}}, {**{y: "a..............a" for y in range(25, 31)}}),
 }
 CORES_EXTRA = {
-    "cachecol": {"a": None, "A": "#F4F4F4"},  # None = cor que contrasta com a roupa
-    "medalha": {"a": "#F2C230", "A": "#2F6BD8"},
-    "gravata": {"a": "#C2413A", "A": "#962F2A"},
-    "colar": {"a": "#E8C15A", "A": "#3FB0E6"},
     "capa": {"a": "#B83A3A", "A": "#8A2A2A", "d": "#F2C230"},
     "mochila": {"a": "#7A4E2D"},
-}
-
-# itens: (molde, x inicial)
-ITEM_MOLDES = {
-    "livro": ({26: "iiiij", 27: "iIiij", 28: "iiiij", 29: "iiiij", 30: "iiiij"}, 21),
-    "lapis": ({13: "k.", 14: "jj", 15: "jj", **{y: "iI" for y in range(16, 28)}, 30: "gg", 31: "rr"}, 21),
-    "cafe": ({26: "jjjj.", 27: "iiiii", 28: "iiii.i", 29: "iiiiii", 30: "iiii."}, 22),
-    "espada": ({**{y: ".jJ.." for y in range(12, 26)}, 11: "..J..", 26: "iiiii", 27: ".II..", 28: ".II..", 29: ".II..", 30: "..i.."}, 21),
-    "cajado": ({8: ".jJ.", 9: "jJjj", 10: "jjjj", 11: ".jj.", **{y: "..i." for y in range(12, 37)}}, 21),
-    "vade": ({24: "iiiiij", 25: "iIIIij", 26: "iiiiij", 27: "iKKKij", 28: "iiiiij", 29: "iiiiij", 30: "iIIIij", 31: "iiiiij"}, 21),
-    "marcatexto": ({20: "k.", 21: "kk", 22: "jj", **{y: "iI" for y in range(23, 29)}, 29: "jj"}, 21),
-    "diploma": ({**{y: "jJ" for y in range(21, 31)}, 25: "rr", 26: "rR", 31: ".r"}, 21),
-    "trofeu": ({21: "iiiii", 22: "iJiii", 23: "iiiii", 24: ".iii.", 25: "..i..", 26: "..i..", 27: ".III.", 28: ".jjj."}, 20),
-}
-CORES_ITEM = {
-    "livro": {"i": "#B83A3A", "I": "#E8C15A", "j": "#F4EAD2"},
-    "lapis": {"k": "#3B3B44", "j": "#E9C796", "i": "#F2C230", "I": "#D9A21C", "g": "#B9BFC9", "r": "#E7849A"},
-    "cafe": {"i": "#F4F1EA", "j": "#6B3E26"},
-    "espada": {"j": "#C9D1DC", "J": "#F4F7FB", "i": "#D9A21C", "I": "#7A4E2D"},
-    "cajado": {"j": "#5CC8E8", "J": "#E6FBFF", "i": "#8A5A34"},
-    "vade": {"i": "#1E4E8C", "I": "#E8C15A", "K": "#F4EAD2", "j": "#F4EAD2"},
-    "marcatexto": {"k": "#C6F03A", "j": "#2A2D3A", "i": "#E6F542", "I": "#C9D62E"},
-    "diploma": {"j": "#F6EFDD", "J": "#E2D6B8", "r": "#C2413A", "R": "#8A2A2A"},
-    "trofeu": {"i": "#F2C230", "J": "#FFF0A8", "I": "#C9962A", "j": "#5A3E2B"},
 }
 
 # ---------------------------------------------------------------- tipo de corpo
@@ -721,11 +725,6 @@ def _moldar(molde: dict, corpo: str, juntar: bool = False) -> dict:
     return saida
 
 
-# braço levantado (para o aceno e para o pulo): pixels de manga ("c") e mão ("s")
-BRACO_ACIMA_ESQ = [((9, 24), "c"), ((9, 23), "c"), ((8, 22), "c"), ((8, 21), "c"), ((7, 20), "s"), ((8, 20), "s"), ((7, 19), "s"), ((8, 19), "s")]
-BRACO_ACIMA_DIR = [((22, 24), "c"), ((22, 23), "c"), ((23, 22), "c"), ((23, 21), "c"), ((23, 20), "s"), ((24, 20), "s"), ((23, 19), "s"), ((24, 19), "s")]
-
-
 def _paleta(cfg: dict) -> dict[str, tuple]:
     pele = _rgb(PELES[cfg["pele"]][0])
     cab = _rgb(CORES_CABELO[cfg["cor_cabelo"]][0])
@@ -759,10 +758,7 @@ def _cores_camada(tabela: dict, pal: dict) -> dict:
 
 
 def _cores_extra(cfg: dict, pal: dict) -> dict:
-    cores = _cores_camada(CORES_EXTRA.get(cfg["extra"], {}), pal)
-    if cfg["extra"] == "cachecol":
-        cores["a"] = _rgb("#16928E") if cfg["cor_roupa"] in (1, 5, 6, 3) else _rgb("#C2413A")
-    return cores
+    return _cores_camada(CORES_EXTRA.get(cfg["extra"], {}), pal)
 
 
 def _pintar(img: Image.Image, mat: Image.Image, molde: dict, paleta: dict, material, x0: int = 8, dy: int = 0,
@@ -786,6 +782,11 @@ def _pintar(img: Image.Image, mat: Image.Image, molde: dict, paleta: dict, mater
                 pm[x, yy] = material if isinstance(material, int) else material.get(ch, M_ROUPA)
 
 
+def item_na_mao(cfg: dict, braco: str = "") -> bool:
+    """O item é dos que ficam na mão, do lado da cabeça? (os livros vão debaixo do braço)"""
+    return braco != "dois" and pecas.ITENS.get(cfg["item"], {}).get("pega") == "mao"
+
+
 def _base(cfg: dict, respira: int = 0, braco: str = "", aceno: int = 0, vapor: int = 0):
     """Monta o boneco na grade 32 x 40 (cores e materiais), ainda sem rosto e sem contorno."""
     pal = _paleta(cfg)
@@ -802,7 +803,7 @@ def _base(cfg: dict, respira: int = 0, braco: str = "", aceno: int = 0, vapor: i
     if extra in EXTRA_MOLDES and EXTRA_MOLDES[extra][1]:
         _pintar(img, mat, _moldar(EXTRA_MOLDES[extra][1], corpo, juntar=True), _cores_extra(cfg, pal), M_EXTRA, dy=d)
     # "d" = elástico, "z" = raspado (no moicano, máquina zero: mais puxado para a cor do cabelo, com pontinhos)
-    pal_cabelo = {**pal, "d": _rgb("#E0507E"), "z": _mistura(pal["s"], pal["h"], 0.55 if cfg["cabelo"] == "moicano" else 0.32)}
+    pal_cabelo = {**pal, "d": _rgb("#E0507E"), "z": _mistura(pal["s"], pal["h"], 0.55 if cfg["cabelo"] in ("moicano", "degrade") else 0.32)}
     if cfg["cabelo"] in CABELO_ATRAS:
         atras = CABELO_ATRAS[cfg["cabelo"]]
         molde_atras, x_atras = atras if isinstance(atras, tuple) else (atras, 8)
@@ -818,11 +819,11 @@ def _base(cfg: dict, respira: int = 0, braco: str = "", aceno: int = 0, vapor: i
     if braco:
         # some com o braço de baixo do lado que levanta
         def sem_esq(y, l):
-            n = 2 + recuo(y, corpo)
+            n = 3 + recuo(y, corpo)
             return "." * n + l[n:] if y >= 25 else l
 
         def sem_dir(y, l):
-            n = 14 - recuo(y, corpo)
+            n = 13 - recuo(y, corpo)
             return l[:n] + "." * (16 - n) if y >= 25 else l
 
         tronco = {y: sem_esq(y, l) for y, l in tronco.items()}
@@ -854,26 +855,6 @@ def _base(cfg: dict, respira: int = 0, braco: str = "", aceno: int = 0, vapor: i
             if px[x, y] == pal["C"]:
                 px[x, y] = pal["c"]  # a manga na cor da roupa; quem separa o braço é a linha e a sombra
             y -= 1
-    if braco:
-        manga = "s" if cfg["roupa"] == "vestido" else "c"
-        lados = [BRACO_ACIMA_ESQ] + ([BRACO_ACIMA_DIR] if braco == "dois" else [])
-        # corpo mais estreito: o ombro chega para dentro e o braço sobe em diagonal; a mão fica do lado da cabeça
-        k = recuo(25, corpo)
-        for lado in lados:
-            sinal = 1 if lado is BRACO_ACIMA_ESQ else -1
-            pontos = []
-            for (x, y), ch in lado:
-                x -= 1 if aceno and lado is BRACO_ACIMA_ESQ and y <= 20 else 0
-                if y >= 23:  # ombro: estica da posição antiga até o ombro novo
-                    pontos += [(x + sinal * j, y, ch) for j in range(k + 1)]
-                else:
-                    pontos.append((x, y, ch))
-            for xx, y, ch in pontos:
-                if cfg["roupa"] == "armadura" and ch == "s":
-                    px[xx, y + d], pm[xx, y + d] = pal["A"], M_METAL
-                else:
-                    letra = manga if ch == "c" else "s"
-                    px[xx, y + d], pm[xx, y + d] = pal[letra], (M_MANGA if MAT_CORPO[letra] == M_ROUPA else MAT_CORPO[letra])
     k_mao = recuo(28, corpo)
     if cfg["roupa"] == "armadura" and not braco:
         for x in (9 + k_mao, 10 + k_mao, 21 - k_mao, 22 - k_mao):
@@ -888,16 +869,18 @@ def _base(cfg: dict, respira: int = 0, braco: str = "", aceno: int = 0, vapor: i
     if acess in ACESSORIO_MOLDES:
         _pintar(img, mat, ACESSORIO_MOLDES[acess][0], _cores_camada(CORES_ACESSORIO[acess], pal), M_ACESS, dy=d)
 
-    # item na mão (some quando os dois braços estão para cima)
-    item = cfg["item"]
-    if item in ITEM_MOLDES and braco != "dois":
-        molde, x0 = ITEM_MOLDES[item]
-        _pintar(img, mat, molde, {k: _rgb(v) for k, v in CORES_ITEM[item].items()}, M_ITEM, x0=x0 - k_mao, dy=d)
-        if item == "cafe" and vapor:
-            for i, (x, y) in enumerate(((23, 24), (24, 23), (23, 22))):
-                if (vapor + i) % 3:
-                    xx = x + (vapor % 2) - k_mao
-                    px[xx, y + d], pm[xx, y + d] = (255, 255, 255, 255), M_ROSTO
+    # item na mão: o braço dobra e a mão sai para o lado (o item, desenhado depois na grade final, não cobre o rosto)
+    if item_na_mao(cfg, braco):
+        x = 22 - k_mao
+        cor, m = px[x, 27 + d], pm[x, 27 + d]
+        for y in (28, 29):
+            for xx in (x - 1, x):
+                if pm[xx, y + d] in (M_PELE, M_METAL):
+                    px[xx, y + d], pm[xx, y + d] = (0, 0, 0, 0), M_VAZIO
+        for xx, y in ((x + 1, 27), (x + 1, 26)):
+            px[xx, y + d], pm[xx, y + d] = cor, m
+        for xx, y in ((x + 2, 26), (x + 2, 25), (x + 3, 26), (x + 3, 25)):
+            px[xx, y + d], pm[xx, y + d] = pal["s"], M_PELE
     return img, mat, pal
 
 
@@ -937,11 +920,12 @@ CONTORNO_INTERNO = {M_ITEM, M_ACESS, M_EXTRA}
 LUZ_DO_LADO = {M_ROUPA, M_MANGA, M_CALCA, M_BOTA, M_CABELO, M_EXTRA}
 
 
-def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: bool) -> list:
+def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: bool, braco: str = "", vapor: int = 0, aceno: int = 0) -> list:
     """Na grade 64 x 80: luz e sombra, fios de cabelo, rosto (olhos, boca, bochechas) e contorno colorido."""
     L, A_ = W2, H2
     orig = px
     out = list(px)
+    fumaca: list = []  # vapor do café: entra depois do contorno
 
     # volume de cada peça (luz da esquerda e de cima): distância até as bordas da peça na linha e na coluna
     mats = [p[4] if p[3] else -1 for p in orig]
@@ -1023,8 +1007,6 @@ def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: b
                 novo = _mistura(novo, CONTORNO, 0.42)  # linha entre o braço e o tronco (abaixo do ombro)
             if m == M_PELE and mc == M_CABELO:
                 novo = _fria(c, 0.22)  # sombra do cabelo na testa
-            if m == M_CABELO and mc == M_CABELO and mb == M_CABELO and (x + 2 * y) % 9 == 0:
-                novo = _escura(novo, 0.12)  # fios
             if m in ROUPAS_M and mb == M_PELE and y > 50 + d2:
                 novo = _fria(c, 0.24)  # punho da manga e barra da roupa
             if m == M_BOTA and mc != M_BOTA and me != M_BOTA:
@@ -1036,17 +1018,42 @@ def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: b
             if novo != c:
                 out[i] = novo[:4] + (m,)
 
-    # brilho do cabelo: uma faixa clara que acompanha o topo da cabeça, do lado da luz
-    for x in range(20, 37):
-        if (x - 20) % 6 == 5:
-            continue  # o brilho vem em mechas, com um vão entre elas
-        topo = next((y for y in range(0, 44) if orig[y * L + x][4] == M_CABELO), None)
-        if topo is None:
-            continue
-        for yy, t in ((topo + 2, 0.3), (topo + 3, 0.18)):
-            i = yy * L + x
-            if orig[i][4] == M_CABELO and orig[i + L][4] == M_CABELO:
-                out[i] = _clara(orig[i], t + (0.14 if (x - 20) % 6 == 1 and yy == topo + 2 else 0))[:4] + (M_CABELO,)
+    # roupa e calçado: gola, botões, bolsos, dobras, sola do tênis...
+    tecido = (M_ROUPA, M_MANGA)
+
+    def material(x, y):
+        return orig[y * L + x][4] if 0 <= x < L and 0 <= y < A_ and orig[y * L + x][3] else -1
+
+    def costura(x, y, cor, calca=False):
+        m = material(x, y)
+        if m in (tecido + (M_METAL,) if not calca else (M_CALCA,)):
+            out[y * L + x] = cor[:4] + (m,)
+
+    tintas = {"roupa": pal["c"], "pele": pal["s"], "pele_s": _fria(pal["s"], 0.2), "calca": pal["p"]}
+    pecas.vestir(cfg, costura, material, tintas, d2, {"tecido": tecido, "roupa": M_ROUPA, "pele": M_PELE, "calca": M_CALCA, "metal": M_METAL}, _mistura)
+    pecas.calcar(out, L, A_, cfg, tintas, M_BOTA, _mistura)
+
+    # cabelo: cachos em gominhos, ou fios saindo do redemoinho com a faixa de brilho
+    raspado = _mistura(pal["s"], pal["h"], 0.55)[:3] if cfg["cabelo"] in ("moicano", "degrade") else None
+    if cfg["cabelo"] in ("cacheado", "afro", "degrade"):
+        pecas.cachear(out, orig, L, A_, pal["h"], M_CABELO, _mistura, raspado, solto=cfg["cabelo"] == "cacheado")
+    elif cfg["cabelo"] not in ("careca", "calvo"):
+        pecas.pentear(out, orig, L, A_, pal["h"], M_CABELO, _mistura, raspado, ondas=cfg["cabelo"] == "ondulado")
+    if cfg["cabelo"] == "moicano":  # máquina zero: pontinhos bem próximos e a sombra que a crista faz do lado
+        for i in range(1, L * A_ - 1):
+            if orig[i][4] == M_CABELO and orig[i][:3] == raspado:
+                x, y = i % L, i // L
+                if any(orig[j][4] == M_CABELO and orig[j][:3] != raspado for j in (i - 1, i + 1)):
+                    out[i] = _fria(_escura(out[i], 0.2), 0.15)[:4] + (M_CABELO,)
+                elif (x + y) % 2:
+                    out[i] = _mistura(out[i], pal["h"], 0.24)[:4] + (M_CABELO,)
+    if cfg["cabelo"] == "degrade":  # a lateral clareia de cima para baixo até virar pele
+        for y in range(24 + d2, 40 + d2):
+            for x in range(L):
+                i = y * L + x
+                if orig[i][4] == M_CABELO and orig[i][:3] == raspado:
+                    t = 0.98 - (y - 24 - d2) * 0.066 - (0.12 if (x + y) % 2 else 0)
+                    out[i] = _mistura(_fria(pal["s"], 0.1), pal["H"], max(0.0, t))[:4] + (M_CABELO,)
     if cfg["cabelo"] in ("careca", "calvo"):  # brilho no alto da cabeça
         for y in (26 + d2, 27 + d2):
             for x in range(25, 30):
@@ -1254,50 +1261,42 @@ def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: b
             if 0 <= x < L and 0 <= yy < A_ and orig[yy * L + x][3]:
                 out[yy * L + x] = cores[parte][:4] + (M_OCULOS,)
 
-    # moicano: a parte raspada ganha pontinhos de cabelo (fica com cara de máquina zero, não de careca com faixa)
-    if cfg["cabelo"] == "moicano":
-        raspado = _mistura(pal["s"], pal["h"], 0.55)[:3]
-        for y in range(A_):
-            for x in range(L):
-                i = y * L + x
-                if orig[i][4] != M_CABELO or orig[i][:3] != raspado:
-                    continue
-                if (x and orig[i - 1][4] == M_CABELO and orig[i - 1][:3] != raspado) or \
-                        (x + 1 < L and orig[i + 1][4] == M_CABELO and orig[i + 1][:3] != raspado):
-                    out[i] = _fria(_escura(out[i], 0.18), 0.12)[:4] + (M_CABELO,)  # sombra que a crista faz na lateral
-                elif (x * 3 + y * 5) % 4 == 0:
-                    out[i] = _mistura(out[i], pal["h"], 0.45)[:4] + (M_CABELO,)
+    if cfg["acessorio"] in ("bone", "gorro"):
+        pecas.enchapelar(cfg["acessorio"], out, L, A_, pal["c"], d2, M_ACESS, (M_CABELO, M_PELE, M_ROSTO), _mistura)
 
-    # cachos (cacheado e black power): textura de anéis pequenos, com luz em cima e sombra embaixo, e a
-    # borda de fora ondulada, para não parecer um capacete liso
-    if cfg["cabelo"] in ("cacheado", "afro"):
-        base_cab = pal["h"]
-        luz_cacho, sombra_cacho = _quente(_clara(base_cab, 0.16), 0.08), _fria(base_cab, 0.3)
-        anel = (".LL.", "L..D", ".DD.", "....")
-        def cabelo(j):
-            return 0 <= j < L * A_ and orig[j][4] == M_CABELO
-        for y in range(A_):
-            desloca = 2 if (y // 4) % 2 else 0
-            for x in range(1, L - 1):
-                i = y * L + x
-                if out[i][4] != M_CABELO or not (cabelo(i - 1) and cabelo(i + 1) and cabelo(i - L) and cabelo(i + L)):
-                    continue
-                ch = anel[y % 4][(x + desloca) % 4]
-                if ch == "L":
-                    out[i] = luz_cacho[:4] + (M_CABELO,)
-                elif ch == "D":
-                    out[i] = sombra_cacho[:4] + (M_CABELO,)
-        recorte = []
-        for y in range(A_):
-            for x in range(L):
-                i = y * L + x
-                if out[i][4] != M_CABELO or (x + 2 * y) % 5:
-                    continue
-                vazio_fora = (y and not out[i - L][3]) or (x and not out[i - 1][3]) or (x + 1 < L and not out[i + 1][3])
-                if vazio_fora:
-                    recorte.append(i)
-        for i in recorte:
-            out[i] = VAZIO5
+    # pescoço: cachecol, medalha, gravata-borboleta, colar
+    if cfg["extra"] in pecas.PESCOCO:
+        peca = pecas.PESCOCO[cfg["extra"]]
+        la = _rgb("#16928E") if cfg["cor_roupa"] in (1, 5, 6, 3) else _rgb("#C2413A")
+        prontas = {"roupa+": la, "claro": _quente(la, 0.3), "escuro": _fria(la, 0.42)}
+        tinta = {ch: prontas.get(v) or _rgb(v) for ch, v in peca["cores"].items()}
+        pecas.carimbar(out, L, A_, 32 - len(peca["molde"][0]) // 2, peca["y"] + d2, peca["molde"], tinta, M_EXTRA, CONTORNO, _mistura, atras_de=(M_CABELO,))
+
+    # braço levantado (aceno: só o da esquerda; "dois": pulo e dança)
+    for lado in ((-1, 1) if braco == "dois" else (-1,) if braco else ()):
+        pecas.braco_erguido(out, L, A_, cfg, lado, recuo(25, cfg.get("corpo", "medio")), aceno, d2, tintas, (M_PELE, M_MANGA, M_METAL), CONTORNO, _mistura)
+
+    # item na mão (some quando os dois braços estão para cima)
+    peca = pecas.ITENS.get(cfg["item"])
+    if peca and braco != "dois":
+        k = recuo(28, cfg.get("corpo", "medio"))
+        molde, tinta = peca["molde"], {ch: _rgb(v) for ch, v in peca["cores"].items()}
+        dedos = {"s": pele, "S": _fria(pele, 0.3), "L": _quente(pele, 0.3)}
+        if peca["pega"] == "lado":  # debaixo do braço, com os dedos na borda da capa
+            x0, y0 = 42 - 2 * k, 49 + d2
+            pecas.carimbar(out, L, A_, x0, y0, molde, tinta, M_ITEM, CONTORNO, _mistura)
+            pecas.carimbar(out, L, A_, x0 - 1, y0 + 6, pecas.DEDOS_LADO, dedos, M_PELE, CONTORNO, _mistura)
+        else:
+            mx, my = 2 * (24 - k) + 2, 52 + d2  # centro da mão
+            x0, y0 = mx - peca["ax"], my - peca["ay"]
+            pecas.carimbar(out, L, A_, x0, y0, molde, tinta, M_ITEM, CONTORNO, _mistura)
+            pecas.carimbar(out, L, A_, mx - 2, my - 2, pecas.DEDOS, dedos, M_PELE, CONTORNO, _mistura)
+        if cfg["item"] == "cafe":  # vapor
+            for i, (dx, dy) in enumerate(((0, 0), (1, -1), (1, -2), (0, -3), (0, -4), (1, -5))):
+                if (vapor + i) % 6 < 4:
+                    xx, yy = x0 + 5 + dx + (vapor // 2) % 2, y0 - 2 + dy
+                    if 0 <= xx < L and 0 <= yy < A_ and not out[yy * L + xx][3]:
+                        fumaca.append((yy * L + xx, 170 - 22 * i))
 
     # contorno colorido de 1 pixel: escuro embaixo e à direita, tom da peça em cima e à esquerda
     final = list(out)
@@ -1322,6 +1321,9 @@ def _detalhar(px: list, cfg: dict, pal: dict, d2: int, piscando: bool, alegre: b
             # um tom bem mais escuro da própria peça, que deixa o desenho mais leve
             cor = _mistura(vizinho, CONTORNO, 0.84) if escuro else _fria(_mistura(vizinho, CONTORNO, 0.42), 0.25)
             final[i] = cor[:4] + (M_VAZIO,)
+    for i, alfa in fumaca:
+        if not final[i][3]:
+            final[i] = (255, 255, 255, alfa, M_VAZIO)
     return final
 
 
@@ -1331,7 +1333,8 @@ def _boneco_cache(chave_cfg: tuple, chave_kw: tuple) -> Image.Image:
     img, mat, pal = _base(cfg, kw.get("respira", 0), kw.get("braco", ""), kw.get("aceno", 0), kw.get("vapor", 0))
     cores = [c + (m,) for c, m in zip(_rgba(img), mat.tobytes())]
     cores = [c if c[3] else VAZIO5 for c in cores]
-    hd = _detalhar(_epx(cores, W, H), cfg, pal, 2 * kw.get("respira", 0), kw.get("piscando", False), kw.get("alegre", False))
+    hd = _detalhar(_epx(cores, W, H), cfg, pal, 2 * kw.get("respira", 0), kw.get("piscando", False), kw.get("alegre", False), kw.get("braco", ""), kw.get("vapor", 0),
+                   kw.get("aceno", 0))
     saida = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
     saida.putdata([p[:4] for p in hd])
     g = kw.get("gingado", 0)
@@ -1825,7 +1828,7 @@ def _quadro_cena(nome: str, largura: int, i: int) -> Image.Image:
 def _webp(quadros: list[tuple[Image.Image, int]]) -> bytes:
     b = io.BytesIO()
     imgs = [q for q, _ in quadros]
-    imgs[0].save(b, "WEBP", save_all=True, append_images=imgs[1:], duration=[d for _, d in quadros], loop=0, lossless=True, method=4)
+    imgs[0].save(b, "WEBP", save_all=True, append_images=imgs[1:], duration=[d for _, d in quadros], loop=0, lossless=True, method=1)  # method=1: o mesmo tamanho do 4, na metade do tempo
     return b.getvalue()
 
 
@@ -1912,6 +1915,39 @@ def rosto(cfg: dict, escala: int = 1, piscar: bool = True) -> bytes:
         return b.getvalue()
     fechado = recorte(boneco(cfg, piscando=True))
     return _webp([(aberto, 3200), (fechado, 130), (aberto, 2400), (fechado, 120)])
+
+
+# recorte de cada tipo de opção na miniatura do criador: (x, y, largura e altura na grade final, escala)
+RECORTES = {"corpo": (12, 20, 40, 60, 1), "roupa": (12, 40, 40, 40, 2), "calcado": (12, 40, 40, 40, 2), "extra": (12, 37, 40, 40, 2), "item": (24, 32, 40, 40, 2),
+            "olhos": (18, 26, 27, 27, 3), "boca": (18, 26, 27, 27, 3), "marca": (18, 26, 27, 27, 3)}
+MINI = 80  # lado da miniatura, em pixels
+
+
+def miniatura(cfg: dict, chave: str, valor: str) -> bytes:
+    """O próprio boneco da pessoa usando a opção (PNG de 80 x 80), para escolher vendo como fica."""
+    cfg = validar({**cfg, chave: valor})
+    if chave == "cenario":
+        q = _quadro_cena(valor, 40, 0).copy()  # 80 x 80
+        q.alpha_composite(boneco(cfg), (8, 0))
+        img = q
+    else:
+        if chave != "item":
+            cfg["item"] = "nenhum"  # o que está na mão não entra no recorte nem esconde a roupa
+        if chave == "olhos":
+            cfg["oculos"] = "nenhum"
+        b = boneco(cfg)
+        x, y, larg, alt, escala = RECORTES.get(chave, (12, 8, 40, 40, 2))
+        if chave == "item":
+            y = {"cajado": 8, "espada": 20, "lapis": 24}.get(valor, y)
+        elif chave not in RECORTES:  # cabelo, barba, óculos e chapéus: a cabeça, subindo o recorte se for alta
+            topo = b.getbbox()
+            y = max(0, min(y, topo[1] - 1)) if topo else y
+        recorte = _ampliar(b.crop((x, y, x + larg, y + alt)), escala)
+        img = Image.new("RGBA", (MINI, MINI), (0, 0, 0, 0))
+        img.alpha_composite(recorte, ((MINI - recorte.width) // 2, max(0, (MINI - recorte.height) // 2)), (0, 0, min(MINI, recorte.width), min(MINI, recorte.height)))
+    saida = io.BytesIO()
+    img.save(saida, "PNG")
+    return saida.getvalue()
 
 
 def cor_fundo(cfg: dict) -> str:

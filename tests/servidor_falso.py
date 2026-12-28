@@ -172,6 +172,11 @@ def _filtrar(linhas: list[dict], filtros: list[tuple[str, str]]) -> list[dict]:
             out = [l for l in out if str(l.get(col)) in vals]
         elif op == "neq":
             out = [l for l in out if str(l.get(col)) != val]
+        elif op == "like":
+            padrao = re.compile("".join(".*" if ch == "*" else "." if ch == "_" else re.escape(ch) for ch in val), re.S)
+            out = [l for l in out if padrao.fullmatch(str(l.get(col)))]
+        elif op == "not" and val == "is.null":
+            out = [l for l in out if l.get(col) is not None]
         elif op in ("gte", "gt"):
             alvo = _comparavel(val)
             out = [l for l in out if l.get(col) is not None and (_comparavel(l[col]) >= alvo if op == "gte" else _comparavel(l[col]) > alvo)]
@@ -586,9 +591,9 @@ class Manipulador(BaseHTTPRequestHandler):
                 elif tabela == "comunicados":
                     if admin:
                         d.tabelas["comunicados"] = [c for c in d.tabelas["comunicados"] if c not in alvo]
-                elif tabela == "erros":
+                elif tabela in ("erros", "config"):
                     if admin:
-                        d.tabelas["erros"] = [c for c in d.tabelas["erros"] if c not in alvo]
+                        d.tabelas[tabela] = [c for c in d.tabelas[tabela] if c not in alvo]
                 else:
                     d.tabelas[tabela] = [l for l in d.tabelas[tabela] if l not in alvo or l.get("usuario_id") != uid]
                 return self._json(204)

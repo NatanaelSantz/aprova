@@ -27,7 +27,7 @@ _FOTOS: dict[tuple[str, int], bytes | None] = {}  # fotos de outras pessoas já 
 
 def _guardado(chave, fazer):
     if chave not in _CACHE:
-        if len(_CACHE) > 400:
+        if len(_CACHE) > 900:
             _CACHE.clear()
         _CACHE[chave] = fazer()
     return _CACHE[chave]
@@ -52,8 +52,17 @@ def img_membro(cfg: dict, semente: str, escala: int = 1) -> bytes:
     return _guardado(("membro", av.chave_cache(cfg, semente, escala)), lambda: av.membro(cfg, semente, escala))
 
 
+def img_miniatura(cfg: dict, chave: str, valor: str) -> bytes:
+    """Miniatura de uma opção do criador, com o boneco da pessoa: 80 x 80."""
+    return _guardado(("mini", av.chave_cache({**cfg, chave: valor}, chave)), lambda: av.miniatura(cfg, chave, valor))
+
+
 def img_cenario(nome: str, largura: int, escala: int) -> bytes:
     return _guardado(("cena", nome, largura, escala), lambda: av.cenario_png(nome, largura, escala, quadros=4))
+
+
+VAZIA = bytes.fromhex(  # PNG transparente de 1 x 1: o lugar da miniatura enquanto ela é desenhada
+    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360606060000000050001a5f645400000000049454e44ae426082")
 
 
 def _pixel(dados: bytes, largura: float, altura: float, ajuste=ft.BoxFit.NONE, **kw) -> ft.Image:
@@ -292,6 +301,11 @@ def contexto_falas(app) -> dict:
     dias = meu_concurso.dias_para_a_prova(app)
     if dias is not None:
         ctx.update(dias_prova=dias, concurso=meu_concurso.dados(app)["nome"])
+    from . import recomendados
+
+    quem = recomendados.quem_recomendou(app)
+    if quem:
+        ctx["recomendado"] = quem
     return ctx
 
 
@@ -446,7 +460,7 @@ def abrir_menu_celular(app) -> None:
     c = app.c
     logado = app.ranking.logado
     nome = app.nome_exibicao or "Visitante"
-    papel = "Administrador" if app.ranking.eh_admin else ("Aluno" if logado else "Sem conta")
+    papel = app.ranking.nome_do_papel if logado else "Sem conta"
 
     def item(rotulo: str, icone, acao) -> ft.Control:
         def tocar(e):
@@ -619,7 +633,8 @@ def descricao(cfg: dict) -> list[tuple[str, str]]:
          + ("" if cfg["barba"] == "nenhuma" else f" · {nome(av.BARBAS, 'barba').lower()}")),
         ("Rosto", f"olhos {nome(av.OLHOS, 'olhos').lower()} {cor(av.CORES_OLHOS, 'cor_olhos')}, boca {nome(av.BOCAS, 'boca').lower()}"
          + ("" if cfg["marca"] == "nenhuma" else f", {nome(av.MARCAS, 'marca').lower()}")),
-        ("Roupa", f"{nome(av.ROUPAS, 'roupa')} {cor(av.CORES_ROUPA, 'cor_roupa')}, calça {cor(av.CORES_CALCA, 'cor_calca')}"),
+        ("Roupa", f"{nome(av.ROUPAS, 'roupa')} {cor(av.CORES_ROUPA, 'cor_roupa')}, calça {cor(av.CORES_CALCA, 'cor_calca')}"
+         + ("" if cfg["calcado"] == "auto" else f", {nome(av.CALCADOS, 'calcado').lower()}")),
     ]
     extras = [nome(av.OCULOS, "oculos") if cfg["oculos"] != "nenhum" else "", nome(av.ACESSORIOS, "acessorio") if cfg["acessorio"] != "nenhum" else "",
               nome(av.EXTRAS, "extra") if cfg["extra"] != "nenhum" else "", nome(av.ITENS, "item") if cfg["item"] != "nenhum" else ""]
@@ -653,24 +668,25 @@ def sala_da_turma(app, membros: list[dict], cenario: str = "biblioteca", largura
         cfg = av.validar(cfg) if cfg and av.tem_personagem(cfg) else av.sortear(m.get("usuario_id") or m.get("apelido") or "?")
         boneco = _pixel(img_membro(cfg, m.get("usuario_id") or m.get("apelido") or "?", escala), 64 * escala, 80 * escala)
         nome = ft.Container(
-            ft.Text(m.get("apelido") or "?", size=11, weight=ft.FontWeight.W_700, color="#FFFFFF", max_lines=1, overflow=ft.TextOverflow.ELLIPSIS,
-                    text_align=ft.TextAlign.CENTER),
-            bgcolor="#B3141A33" if not m.get("voce") else "#E62340A8",
+            ft.Text(m.get("apelido") or "?", size=11.5, weight=ft.FontWeight.W_700, color=c["sobre_tinta"] if m.get("voce") else c["texto"], max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS, text_align=ft.TextAlign.CENTER),
+            bgcolor=c["tinta"] if m.get("voce") else None,
             border_radius=6,
-            padding=ft.Padding.symmetric(horizontal=6, vertical=1),
+            padding=ft.Padding.symmetric(horizontal=6 if m.get("voce") else 1, vertical=1),
         )
         pessoas.append(
             ft.Container(
-                ft.Column([boneco, nome], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
+                ft.Column([boneco, nome], spacing=3, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True),
                 width=vaga,
                 tooltip=m.get("apelido") or "",
             )
         )
-    fila = ft.Row(pessoas, spacing=0, alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=ft.CrossAxisAlignment.END)
+    fila = ft.Row(pessoas, spacing=0, alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=ft.CrossAxisAlignment.START)
+    # os nomes ficam embaixo do cenário: por cima, eles empurravam os bonecos e cortavam chapéu e cabelo alto
     cena = ft.Stack(
-        [fundo, ft.Container(fila, left=0, right=0, bottom=4 * escala)],
+        [ft.Container(fundo, border_radius=12, clip_behavior=ft.ClipBehavior.ANTI_ALIAS, left=0, top=0), ft.Container(fila, left=0, right=0, top=0)],
         width=2 * largura_px * escala,
-        height=80 * escala + 6,
+        height=80 * escala + 23,
     )
     sem = sum(1 for m in lista if not (isinstance(m.get("avatar"), dict) and av.tem_personagem(m["avatar"])) and not m.get("voce"))
     rodape = []
@@ -680,8 +696,7 @@ def sala_da_turma(app, membros: list[dict], cenario: str = "biblioteca", largura
         rodape.append(comp.apagado("Quem ainda não criou o seu aparece com um personagem sorteado.", c, 12))
     return ft.Column(
         [
-            ft.Container(ft.Row([cena], scroll=ft.ScrollMode.AUTO, alignment=ft.MainAxisAlignment.CENTER), border_radius=12,
-                         clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+            ft.Row([cena], scroll=ft.ScrollMode.AUTO, alignment=ft.MainAxisAlignment.CENTER),
             *([ft.Row(rodape, wrap=True)] if rodape else []),
         ],
         spacing=4,
@@ -714,19 +729,24 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
     largura_tela = app.largura or 900
     estreito = largura_tela < 820
     escala_previa = 2 if estreito else 3
+    largura_previa = min(256, largura_tela - 24 - 32 - 44)  # no celular, o cenário é cortado dos lados para caber com os botões
     previa = _pixel(img_lobby(estado["cfg"], "lobby", escala_previa), 128 * escala_previa, 80 * escala_previa)
-    opcoes = ft.Column(spacing=14, tight=True)
+    altura_tela = (app.page.height or 760)
+    largura_cartao = 92 if not estreito else max(92, (largura_tela - 24 - 32 - 2 * 7) // 3)  # no celular, três por linha, na largura toda
+    cores_lado = ft.Column(spacing=12, tight=True)  # no computador, as cores ficam embaixo da prévia
+    opcoes = ft.Column(spacing=14, scroll=ft.ScrollMode.AUTO, expand=True)  # só as opções rolam: a prévia e o Salvar ficam à vista
+    a_desenhar: list[tuple[ft.Image, str, str]] = []  # miniaturas que faltam desenhar nesta aba
     abas = ft.Row(wrap=True, spacing=5, run_spacing=6)  # abas que quebram linha: todas sempre à vista
 
     def montar_abas():
         abas.controls = [
             ft.Container(
-                ft.Text(rotulo, size=13.5, weight=ft.FontWeight.W_700 if k == estado["aba"] else ft.FontWeight.W_500,
+                ft.Text(rotulo, size=13, weight=ft.FontWeight.W_700 if k == estado["aba"] else ft.FontWeight.W_500,
                         color=c["tinta"] if k == estado["aba"] else c["texto2"]),
                 bgcolor=c["tinta_suave"] if k == estado["aba"] else None,
                 border=ft.Border.all(1.4, c["tinta"] if k == estado["aba"] else c["borda"]),
                 border_radius=10,
-                padding=ft.Padding.symmetric(horizontal=9, vertical=7),  # compactas: as 9 abas cabem numa linha
+                padding=ft.Padding.symmetric(horizontal=7 if not estreito else 9, vertical=7),  # compactas: as 10 abas cabem numa linha
                 on_click=lambda e, k=k: trocar_aba(k),
                 ink=True,
             )
@@ -782,11 +802,57 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
             ink=True,
         )
 
+    def cartao_opcao(chave, valor, rotulo):
+        """Uma opção com a miniatura do próprio boneco usando aquilo (dá para ver antes de escolher)."""
+        marcado = estado["cfg"][chave] == valor
+        falta = conquistas.trancado(chave, valor, abertos, cfg_inicial)
+        img = _pixel(VAZIA, av.MINI, av.MINI)
+        a_desenhar.append((img, chave, valor))
+        figura: ft.Control = ft.Container(img, border_radius=9, clip_behavior=ft.ClipBehavior.ANTI_ALIAS, opacity=0.4 if falta else 1)
+        if falta:
+            figura = ft.Stack([figura, ft.Container(ft.Icon(ft.Icons.LOCK_ROUNDED, size=14, color=c["texto"]), bgcolor=c["sup"], border_radius=99, padding=4, right=2, top=2)])
+        return ft.Container(
+            ft.Column(
+                [
+                    figura,
+                    ft.Text(rotulo, size=11.5, weight=ft.FontWeight.W_700 if marcado else ft.FontWeight.W_500, color=c["tinta"] if marcado else c["texto2"] if falta else c["texto"],
+                            text_align=ft.TextAlign.CENTER, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS),
+                ],
+                spacing=3,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            width=largura_cartao,
+            height=124,
+            padding=ft.Padding.only(left=3, right=3, top=4, bottom=4),
+            border_radius=13,
+            bgcolor=c["tinta_suave"] if marcado else c["sup2"],
+            border=ft.Border.all(2.4, c["tinta"] if marcado else "#00000000"),
+            tooltip=f"Conquista “{falta.nome}”: {falta.descricao.lower()}" if falta else None,
+            on_click=lambda e: mudar(chave, valor),
+            ink=True,
+        )
+
+    async def desenhar_miniaturas():
+        """Desenha as miniaturas fora da tela e mostra de seis em seis (a aba abre na hora)."""
+        estado["rodada"] = rodada = estado.get("rodada", 0) + 1
+        fila, cfg = list(a_desenhar), dict(estado["cfg"])
+        for i in range(0, len(fila), 6):
+            parte = fila[i : i + 6]
+            dados = await app.em_segundo_plano(lambda p=parte: [img_miniatura(cfg, ch, v) for _, ch, v in p])
+            if estado["rodada"] != rodada:
+                return  # trocou de aba ou de opção: outra rodada cuida disso
+            for (img, _, _), d in zip(parte, dados):
+                img.src = d
+            try:
+                app.page.update(*[img for img, _, _ in parte])
+            except Exception:  # noqa: BLE001 - a janela fechou
+                return
+
     def linha_estilos(titulo, chave, lista):
         return ft.Column(
             [comp.apagado(titulo, c, 12.5),
-             ft.Row([chip(r, estado["cfg"][chave] == v, lambda e, v=v: mudar(chave, v), conquistas.trancado(chave, v, abertos, cfg_inicial))
-                     for v, r in lista], wrap=True, spacing=6, run_spacing=6)],
+             ft.Row([cartao_opcao(chave, v, r) for v, r in lista], wrap=True, spacing=7, run_spacing=7, vertical_alignment=ft.CrossAxisAlignment.START)],
             spacing=6,
         )
 
@@ -794,11 +860,13 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
         return ft.Column(
             [comp.apagado(titulo, c, 12.5),
              ft.Row([amostra(h, n, estado["cfg"][chave] == i, lambda e, i=i: mudar(chave, i)) for i, (h, n) in enumerate(lista)], wrap=True, spacing=2, run_spacing=2)],
-            spacing=6,
+            spacing=4,
+            data="cores",
         )
 
     def montar_opcoes():
         aba = estado["aba"]
+        a_desenhar.clear()
         if aba == "corpo":
             filhos = [linha_estilos("Tipo de corpo", "corpo", av.CORPOS), linha_cores("Pele", "pele", av.PELES),
                       comp.apagado("Toda roupa, capa e mochila se ajusta ao tipo de corpo.", c, 12)]
@@ -811,7 +879,7 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
                       comp.apagado("A barba usa a cor do cabelo.", c, 12)]
         elif aba == "roupa":
             filhos = [linha_estilos("Roupa", "roupa", av.ROUPAS), linha_cores("Cor", "cor_roupa", av.CORES_ROUPA),
-                      linha_cores("Cor da calça", "cor_calca", av.CORES_CALCA)]
+                      linha_cores("Cor da calça", "cor_calca", av.CORES_CALCA), linha_estilos("Nos pés", "calcado", av.CALCADOS)]
         elif aba == "oculos":
             filhos = [linha_estilos("Modelo", "oculos", av.OCULOS), linha_cores("Cor da armação", "cor_oculos", av.CORES_OCULOS),
                       comp.apagado("Os óculos combinam com qualquer chapéu ou acessório.", c, 12)]
@@ -827,11 +895,18 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
             filhos = parte_falas()
         else:
             filhos = [parte_foto()]
+        if not estreito:
+            cores_lado.controls = [f for f in filhos if f.data == "cores"]
+            filhos = [f for f in filhos if f.data != "cores"]
         opcoes.controls = filhos
         try:
             opcoes.update()
+            if not estreito:
+                cores_lado.update()
         except Exception:  # noqa: BLE001
             pass
+        if a_desenhar:
+            app.page.run_task(desenhar_miniaturas)
 
     def parte_conquistas() -> list[ft.Control]:
         try:
@@ -1013,31 +1088,36 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
         app.montar()
 
     montar_opcoes()
-    gestos = ft.Row(
-        [
-            comp.botao_texto("Acenar", lambda e: app.page.run_task(gesto, "aceno", 2.6), ft.Icons.WAVING_HAND_OUTLINED),
-            comp.botao_texto("Pular", lambda e: app.page.run_task(gesto, "pulo", 2.4), ft.Icons.CELEBRATION_OUTLINED),
-            comp.botao_texto("Dançar", lambda e: app.page.run_task(gesto, "danca", av.duracao("danca")), ft.Icons.MUSIC_NOTE_OUTLINED),
-            comp.botao_texto("Sortear", sortear, ft.Icons.CASINO_OUTLINED),
-        ],
-        spacing=0,
-        run_spacing=0,
-        wrap=True,
-        alignment=ft.MainAxisAlignment.CENTER,
-    )
-    lado_previa = ft.Column(
-        [ft.Container(previa, border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS), gestos],
-        spacing=6,
-        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-        tight=True,
-    )
+    acoes_gesto = [
+        ("Acenar", lambda e: app.page.run_task(gesto, "aceno", 2.6), ft.Icons.WAVING_HAND_OUTLINED),
+        ("Pular", lambda e: app.page.run_task(gesto, "pulo", 2.4), ft.Icons.CELEBRATION_OUTLINED),
+        ("Dançar", lambda e: app.page.run_task(gesto, "danca", av.duracao("danca")), ft.Icons.MUSIC_NOTE_OUTLINED),
+        ("Sortear", sortear, ft.Icons.CASINO_OUTLINED),
+    ]
+    quadro_previa = ft.Container(previa, border_radius=14, clip_behavior=ft.ClipBehavior.ANTI_ALIAS)
+    if estreito:  # celular: os gestos viram botões redondos do lado da prévia, para sobrar altura para as opções
+        lado_previa: ft.Control = ft.Row(
+            [quadro_previa, ft.Column([ft.IconButton(icone, tooltip=rotulo, on_click=acao, icon_size=19, icon_color=c["tinta"], bgcolor=c["tinta_suave"], width=36, height=36,
+                                                     padding=0) for rotulo, acao, icone in acoes_gesto], spacing=5, tight=True)],
+            spacing=8,
+            alignment=ft.MainAxisAlignment.CENTER,
+        )
+        previa.width, previa.fit, quadro_previa.width = largura_previa, ft.BoxFit.COVER, largura_previa
+    else:
+        lado_previa = ft.Column(
+            [quadro_previa, ft.Row([comp.botao_texto(rotulo, acao, icone) for rotulo, acao, icone in acoes_gesto], spacing=0, run_spacing=0, wrap=True,
+                                   alignment=ft.MainAxisAlignment.CENTER),
+             ft.Container(cores_lado, width=128 * escala_previa, padding=ft.Padding.only(top=6, left=4))],
+            spacing=6,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            tight=True,
+        )
     montar_abas()
-    lado_opcoes = ft.Column([abas, opcoes], spacing=14, tight=True, expand=not estreito)
+    lado_opcoes = ft.Column([abas, opcoes], spacing=12, expand=True)
     corpo = (
-        ft.Column([lado_previa, lado_opcoes], spacing=14, tight=True, scroll=ft.ScrollMode.AUTO)
+        ft.Column([lado_previa, lado_opcoes], spacing=12)
         if estreito
-        # a prévia fica no meio da altura das opções: em abas compridas não sobra um vão embaixo dela
-        else ft.Row([lado_previa, lado_opcoes], spacing=24, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        else ft.Row([lado_previa, lado_opcoes], spacing=24, vertical_alignment=ft.CrossAxisAlignment.START)
     )
     app.page.show_dialog(
         ft.AlertDialog(
@@ -1045,11 +1125,14 @@ def abrir_criador(app, ao_salvar=None, aba: str = "corpo") -> None:
                 [ft.Icon(ft.Icons.AUTO_FIX_HIGH, color=c["tinta"]), ft.Text("Seu personagem", font_family=FONTE_TITULO, size=22)],
                 spacing=10,
             ),
-            content=ft.Container(corpo, width=min(1040, largura_tela - 48)),
+            content=ft.Container(corpo, width=min(1120, largura_tela - 48), height=max(300, min(600, altura_tela - 190))),
+            inset_padding=ft.Padding.symmetric(horizontal=12, vertical=12) if estreito else None,
+            title_padding=ft.Padding.only(left=20, right=20, top=16, bottom=10) if estreito else None,
+            content_padding=ft.Padding.symmetric(horizontal=16) if estreito else None,
+            actions_padding=ft.Padding.only(left=16, right=16, top=8, bottom=12) if estreito else None,
             actions=[
                 ft.TextButton("Cancelar", on_click=lambda e: app.page.pop_dialog()),
                 ft.FilledButton("Salvar", icon=ft.Icons.CHECK, on_click=salvar),
             ],
-            scrollable=True,
         )
     )

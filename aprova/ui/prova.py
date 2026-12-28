@@ -312,7 +312,7 @@ class TelaProva:
                 )
             )
         if n in self.marcadas:
-            blocos.append(comp.pilula("Marcada para revisar", c["marca_suave"], c["marca"], ft.Icons.FLAG_ROUNDED))
+            blocos.append(comp.pilula("Marcada para revisar", c["marca_suave"], c["marca_forte"], ft.Icons.FLAG_ROUNDED))
         if (q.get("texto_base") or "").strip():
             blocos.append(self._texto_base(q))
         enunciado = (q.get("enunciado") or "").strip() or "(Enunciado não lido do PDF. Use “Ver na prova original”.)"
@@ -1248,7 +1248,7 @@ class TelaProva:
                 comp.pilula(f"tempo {_fmt_tempo(r['duracao'])}", c["sup2"], c["texto2"], ft.Icons.TIMER_OUTLINED),
                 comp.pilula(f"{r['respondidas']} respondidas", c["sup2"], c["texto2"]),
             ]
-            + ([comp.pilula(f"{r['sem_gabarito']} sem gabarito", c["marca_suave"], c["marca"])] if r["sem_gabarito"] else []),
+            + ([comp.pilula(f"{r['sem_gabarito']} sem gabarito", c["marca_suave"], c["marca_forte"])] if r["sem_gabarito"] else []),
             wrap=True,
             spacing=8,
             run_spacing=8,

@@ -21,7 +21,7 @@ from urllib.parse import quote
 
 import requests
 
-from . import analise, config
+from . import analise, config, instrutor
 
 ARQUIVO = Path(os.environ.get("APROVA_RANKING_ARQUIVO") or config.RAIZ / "ranking.json")
 # servidor que vai junto com o app (endereço e chave pública); ranking.json, se existir, vale mais
@@ -289,6 +289,9 @@ class Ranking:
         self.servidor_sem_avatar = False  # servidor ainda sem o SQL da 1.14 (personagem e foto de perfil)
         self.servidor_sem_periodo = False  # servidor ainda sem o SQL da 1.30 (ranking do mês e de sempre)
         self._giphy: str | None = None
+        self._instrutores: tuple[float, dict[str, dict]] = (0.0, {})  # quem pode recomendar concursos (e quando foi lido)
+        self._admins: set[str] = set()
+        self._admins_lidos: tuple[float, bool] = (0.0, False)
         self._gifs_buscados: dict[tuple, tuple[float, list]] = {}
 
     # ---- estado
@@ -316,6 +319,16 @@ class Ranking:
     @property
     def eh_admin(self) -> bool:
         return self.logado and self.papel == "admin"
+
+    @property
+    def eh_instrutor(self) -> bool:
+        """Pode recomendar concursos para as turmas? (o admin libera; o admin também pode)"""
+        return self.logado and (self.eh_admin or bool(self.aj.get("ranking_instrutor", "")))
+
+    @property
+    def nome_do_papel(self) -> str:
+        titulo = self.aj.get("ranking_instrutor", "")
+        return "Administrador" if self.eh_admin else titulo if self.eh_instrutor and titulo in instrutor.TITULOS else "Aluno"
 
     @property
     def email(self) -> str:
@@ -399,6 +412,8 @@ class Ranking:
         for k in ("ranking_refresh", "ranking_usuario", "ranking_apelido", "ranking_email", "ranking_papel"):
             self.aj.set(k, "")
         self.aj.set("ranking_anonimo", False)
+        self.aj.set("ranking_instrutor", "")
+        self._instrutores = (0.0, {})
 
     # ---- conta
 
@@ -841,6 +856,11 @@ class Ranking:
     def forum(self, codigo: str, tipo: str | None = None, limite: int = 60) -> list[dict]:
         """Mensagens do grupo, fixadas primeiro. tipo='plano' traz só os planos; 'conversa', o resto."""
         colunas = "id,codigo,autor,apelido,tipo,titulo,texto,plano,fixado,criado_em,editado_em,respostas,uteis"
+        if tipo != "plano":
+            try:
+                self._conferir_autores()  # para saber quais recomendações de concurso valem
+            except ErroRanking:
+                pass
         filtros = [
             f"codigo=eq.{_cod(codigo)}",
             "order=fixado.desc,criado_em.desc",
@@ -862,6 +882,11 @@ class Ranking:
                 except ValueError:
                     p["plano"] = None
             p["meu"] = p.get("autor") == self.usuario_id
+            p["recomendacao"] = instrutor.ler_plano(p.get("plano")) if p.get("tipo") == "material" else None
+            if p["recomendacao"] is not None:
+                p["plano"] = None
+                if not self.pode_recomendar(p.get("autor")):
+                    p["recomendacao"] = None  # o autor não é instrutor: fica só o texto da mensagem
             if p.get("plano") is not None:
                 # plano vem de outra pessoa: só passa adiante se estiver dentro das regras do app
                 try:
@@ -888,6 +913,112 @@ class Ranking:
                     self.servidor_sem_anexos = True
                 else:
                     raise
+
+    # ---- instrutores e concursos recomendados (1.36; ver instrutor.py)
+
+    def instrutores(self, forcar: bool = False) -> dict[str, dict]:
+        """{id: {"titulo", "area"}} de quem o admin liberou para recomendar (guardado por 10 minutos)."""
+        if not self.logado:
+            return {}
+        quando, lista = self._instrutores
+        if not forcar and quando and time.time() - quando < 600:
+            return lista
+        linhas = self._pedir("GET", f"/rest/v1/config?chave=like.{instrutor.PREFIXO}*&select=chave,valor&limit=1000").json()
+        lista = instrutor.ler_lista(linhas)
+        self._instrutores = (time.time(), lista)
+        meu = (lista.get(self.usuario_id) or {}).get("titulo", "")
+        if (self.aj.get("ranking_instrutor", "") or "") != meu:
+            self.aj.set("ranking_instrutor", meu)
+        return lista
+
+    def instrutor_de(self, usuario_id: str | None) -> dict | None:
+        """Os dados de instrutor de alguém, do que já foi lido (sem ir à internet)."""
+        return self._instrutores[1].get(str(usuario_id or ""))
+
+    def pode_recomendar(self, usuario_id: str | None) -> bool:
+        """A recomendação desta pessoa vale? Instrutor na lista do admin, ou administrador."""
+        uid = str(usuario_id or "")
+        if uid == self.usuario_id:
+            return self.eh_instrutor
+        if uid in self._instrutores[1]:
+            return True
+        return uid in self._admins
+
+    def _conferir_autores(self) -> None:
+        """Lê os instrutores e os administradores (quem pode recomendar) antes de mostrar as recomendações."""
+        self.instrutores()
+        quando, _ = self._admins_lidos
+        if not quando or time.time() - quando > 600:
+            linhas = self._pedir("GET", "/rest/v1/perfis?papel=eq.admin&select=id&limit=50").json()
+            self._admins = {str(l.get("id")) for l in linhas}
+            self._admins_lidos = (time.time(), True)
+
+    def definir_instrutor(self, usuario_id: str, area: str | None, titulo: str = instrutor.TITULOS[0]) -> None:
+        """Admin: libera alguém como instrutor (area = matéria, opcional) ou tira (area = None)."""
+        self._exigir_admin()
+        chave = instrutor.chave_de(_uid(usuario_id))
+        if area is None:
+            self._pedir("DELETE", f"/rest/v1/config?chave=eq.{chave}")
+        else:
+            self.config_salvar(chave, instrutor.valor_de(area, titulo))
+        self._instrutores = (0.0, self._instrutores[1])
+
+    def recomendar(self, codigos: list[str], concurso, nota: str = "", motivos: list[str] | None = None) -> int:
+        """Recomenda um concurso para uma ou mais turmas. Devolve em quantas entrou (pula onde você já tinha recomendado)."""
+        if not self.eh_instrutor:
+            raise ErroRanking("Só instrutores podem recomendar concursos. Peça ao administrador para liberar.")
+        if not codigos:
+            raise ErroRanking("Escolha pelo menos uma turma.")
+        try:
+            msg = instrutor.montar(concurso, nota, motivos)
+        except ValueError as e:
+            raise ErroRanking(str(e)) from None
+        ja = {(p["codigo"], p["recomendacao"]["concurso"].url) for p in self.recomendacoes(codigos) if p["meu"]}
+        feitas = 0
+        for cod in codigos:
+            if (cod, concurso.url) in ja:
+                continue
+            self._pedir("POST", "/rest/v1/forum_posts", json={"codigo": _cod(cod), "autor": self.usuario_id, "tipo": "material", **msg}, cabecalhos={"Prefer": "return=minimal"})
+            feitas += 1
+        if not feitas:
+            raise ErroRanking("Você já recomendou este concurso para " + ("essa turma." if len(codigos) == 1 else "essas turmas."))
+        return feitas
+
+    def recomendacoes(self, codigos: list[str] | None = None) -> list[dict]:
+        """As recomendações das minhas turmas (só as que vieram de instrutor ou administrador), das mais novas às mais antigas."""
+        if codigos is None:
+            codigos = [g["codigo"] for g in self.meus_grupos()]
+        codigos = [c for c in codigos if CODIGO_GRUPO.fullmatch(str(c or ""))]
+        if not codigos:
+            return []
+        self._conferir_autores()
+        filtros = f"codigo=in.({','.join(codigos)})&tipo=eq.material&plano=not.is.null&order=criado_em.desc&limit=100"
+        posts = self._ler_com_anexos(f"/rest/v1/forum_feed?{filtros}", "id,codigo,autor,apelido,tipo,titulo,texto,plano,criado_em,respostas,uteis")
+        saida = []
+        for p in posts:
+            r = instrutor.ler_plano(p.get("plano"))
+            if r is None or not self.pode_recomendar(p.get("autor")):
+                continue
+            p.update(recomendacao=r, meu=p.get("autor") == self.usuario_id, uteis=int(p.get("uteis") or 0), util_meu=False)
+            saida.append(p)
+        if saida:
+            ids = ",".join(str(p["id"]) for p in saida)
+            meus = {u["post_id"] for u in self._pedir("GET", f"/rest/v1/forum_uteis?post_id=in.({ids})&usuario_id=eq.{self.usuario_id}&select=post_id").json()}
+            for p in saida:
+                p["util_meu"] = p["id"] in meus
+        return saida
+
+    def interessados(self, post_ids: list[int]) -> list[str]:
+        """Quem tocou em "Tenho interesse" (apelidos, sem repetir)."""
+        ids = ",".join(str(int(i)) for i in post_ids)
+        if not ids:
+            return []
+        uids = list(dict.fromkeys(u["usuario_id"] for u in self._pedir("GET", f"/rest/v1/forum_uteis?post_id=in.({ids})&select=usuario_id&limit=500").json()
+                                  if UUID.fullmatch(str(u.get("usuario_id") or ""))))
+        if not uids:
+            return []
+        perfis = self._pedir("GET", f"/rest/v1/perfis?id=in.({','.join(uids)})&select=id,apelido").json()
+        return sorted((p["apelido"] for p in perfis), key=str.lower)
 
     def forum_publicar(self, codigo: str, texto: str, tipo: str = "conversa", titulo: str = "", plano: dict | None = None,
                        anexos: list[dict] | None = None, figurinha: str | None = None) -> None:
@@ -1207,9 +1338,14 @@ class Ranking:
             e["usuario_id"]: e
             for e in self._pedir("GET", f"/rest/v1/estatisticas?semana=eq.{semana}&select=usuario_id,segundos,questoes,acertos,dias,sequencia,atualizado_em").json()
         }
+        try:
+            instrutores = self.instrutores(forcar=True)
+        except ErroRanking:  # servidor sem a tabela config
+            instrutores = {}
         for p in perfis:
             e = nums.get(p["id"], {})
             p.update(
+                instrutor=instrutores.get(p["id"]),
                 segundos=e.get("segundos", 0),
                 questoes=e.get("questoes", 0),
                 acertos=e.get("acertos", 0),

@@ -120,6 +120,7 @@ class TelaInicio:
     async def _buscar_comunicados(self):
         await self.app.carregar_comunicados()
         await self.app.carregar_novidades()
+        await self.app.carregar_recomendacoes()
         try:
             self.caixa_comunicados.controls = self._cartoes_topo()
             self.caixa_comunicados.visible = bool(self.caixa_comunicados.controls)
@@ -128,10 +129,10 @@ class TelaInicio:
             pass
 
     def _cartoes_topo(self) -> list[ft.Control]:
-        from . import destaque
+        from . import destaque, recomendados
         from .atualizacao import cartao_inicio
 
-        return (cartao_inicio(self.app) + destaque.cartao_inicio(self.app) + self._cartoes_comunicados(self.app.comunicados_cache())
+        return (cartao_inicio(self.app) + recomendados.cartao_inicio(self.app) + destaque.cartao_inicio(self.app) + self._cartoes_comunicados(self.app.comunicados_cache())
                 + self._cartoes_grupos())
 
     def atualizar_topo(self) -> None:

@@ -7,6 +7,7 @@ App em Python (Flet) para acompanhar concursos, baixar provas anteriores, resolv
 ## O que ele faz
 
 - **Concursos abertos** por região, com prazo de inscrição, vagas, salário e nível. Ao abrir um concurso, aparecem a **faixa de salário**, o **valor da inscrição** (a taxa para fazer a prova) e a tabela dos **cargos**, com vagas, escolaridade, salário e inscrição de cada um, tirados da notícia. A taxa de cada cargo sai do nível dele (fundamental, médio, superior) quando a notícia dá a taxa por nível. O que a notícia não diz, o app avisa que está no edital. A estrela acompanha o prazo na tela Início.
+- **Concursos recomendados** (desde a 1.36): os instrutores das suas turmas indicam concursos, com um recado e o motivo. Eles aparecem num cartão no **Início**, em **Concursos → Recomendados** e na conversa do grupo. Toque em **Tenho interesse** para o instrutor saber. Veja [Instrutores](#instrutores).
 - **Concursos já realizados**: busca por órgão ou cargo, abre o edital e leva às provas anteriores.
 - **Escolha um concurso e receba a prova** (aba *Provas*): digite o concurso (ex.: `Dataprev 2026`) ou cole o link da página dele no site da banca. O Aprova procura em vários lugares ao mesmo tempo:
   - **site oficial da banca**: provas separadas por cargo e caderno, com o gabarito oficial. Toque no caderno da sua área e a prova já abre pronta, com o gabarito certo;
@@ -192,7 +193,7 @@ Tipos de conta:
 A **primeira pessoa que cria conta** no servidor vira administrador sozinha. Depois disso, só um administrador transforma outra conta em administrador. Na tela **Admin**:
 
 - *Visão geral*: contas, quem estudou na semana, horas e questões somadas, quem mais estudou, os concursos mais estudados e o **espaço usado no servidor** (banco e arquivos, perto dos limites do plano grátis do Supabase: 500 MB e 1 GB). Perto de 80% aparece um aviso para apagar arquivos antigos dos grupos;
-- *Usuários*: procurar por apelido ou concurso, **tornar administrador**, voltar para aluno, **bloquear** (some do ranking) e desbloquear; clicar no rostinho de alguém abre o personagem dessa pessoa;
+- *Usuários*: procurar por apelido ou concurso, **tornar instrutor** (veja [Instrutores](#instrutores)), **tornar administrador**, voltar para aluno, **bloquear** (some do ranking) e desbloquear; clicar no rostinho de alguém abre o personagem dessa pessoa;
 - *Personagens*: a galeria com o personagem de todo mundo, cada um no seu cenário (com a busca por apelido ou concurso). No alto aparece quantas pessoas ainda estão sem personagem, com o botão **Pedir para criarem**: você escreve uma mensagem e quem está logado sem personagem vê, uma vez, uma janela com o boneco sorteado chamando para montar o seu (quem já tem personagem não vê nada). Clique num para ver de perto: ele acena, pula e **dança**, e aparecem as escolhas dele (corpo, cabelo, roupa, acessórios, cenário). Quem usa foto no perfil tem o botão **Tirar a foto de perfil**;
 - *Grupos*: ver e apagar grupos;
 - *Comunicados*: escrever um aviso que aparece na tela Início de todos (ex.: “Simulado coletivo no sábado”), ligar/desligar e apagar.
@@ -203,18 +204,33 @@ As regras ficam no próprio servidor (`supabase/ranking.sql`): um aluno não con
 
 Sem o servidor configurado, a tela de entrada mostra **Começar a estudar** (o app funciona todo, só sem contas e ranking).
 
+## Instrutores
+
+O instrutor é quem recomenda concursos para as turmas (um professor, um monitor, quem já passou).
+
+**Liberar alguém (só o administrador):** em **Admin → Usuários**, abra os três pontinhos da pessoa e toque em **Tornar instrutor**. Escolha como ela aparece (Instrutor, Instrutora, Professor ou Professora) e, se quiser, a matéria (ex.: Português). O nome dela ganha um selo nas mensagens e na lista de membros. Para tirar, use **Tirar de instrutor**: o que ela já tinha recomendado vira mensagem comum. O administrador também pode recomendar.
+
+**Recomendar um concurso (o instrutor):**
+
+1. Em **Concursos → Recomendados**, toque em **Recomendar um concurso** e procure na lista de abertos. Também dá pela janela de qualquer concurso (**Recomendar à turma**) ou pelo menu do grupo.
+2. Escolha uma ou mais turmas em que você está.
+3. Marque por que vale a pena (muitas vagas, salário bom, matéria que já vimos, banca conhecida, bom para começar, prazo curto) e escreva um recado.
+4. Toque em **Recomendar**. Em **Recomendados** você vê quem tem interesse e pode **Retirar**.
+
+**O que o aluno vê:** um cartão no Início com o personagem do instrutor, o recado, as vagas, o salário e o prazo, uma vez por concurso (some quando ele abre ou fecha). Na lista de abertos, o concurso ganha o selo “Recomendado por…”. Quando as inscrições acabam, a recomendação vai para o fim da lista. Só quem é da turma vê. Quem está numa versão anterior à 1.36 vê a recomendação como uma mensagem com o link.
+
 ## Personagem e foto de perfil
 
 Clique na sua bolinha no menu (no celular, toque no boneco no alto da tela) e escolha **Personagem e foto**. Também dá pelo **Início** (no quadro do personagem) e por **Ajustes → Conta**.
 
-- **Corpo, Rosto, Cabelo, Óculos, Roupa, Acessórios e Cenário**: cada aba muda uma parte do bonequinho. **Sortear** cria um aleatório; **Acenar**, **Pular** e **Dançar** mostram os gestos.
+- **Corpo, Rosto, Cabelo, Óculos, Roupa, Acessórios e Cenário**: cada aba muda uma parte do bonequinho, e cada opção mostra uma **miniatura do seu personagem** usando aquilo (desde a 1.36). O que ainda depende de uma conquista aparece apagado, com um cadeado. **Sortear** cria um aleatório; **Acenar**, **Pular** e **Dançar** mostram os gestos.
   - *Dança*: ele balança para os lados quicando, levanta a mão no ritmo, dá um pulinho com os braços para cima e termina com um giro. Ele dança sozinho de vez em quando no Início, na sala da turma e quando você acerta 90% ou mais num simulado.
   - *Corpo*: **magro**, **médio** (o padrão), **forte** (ombro largo) ou **gordinho**, e a cor da pele. Toda roupa, capa e mochila se ajusta ao corpo.
   - *Rosto*: olhos (normal, feliz, determinado, sonolento, piscadinha) e a cor deles (9, até brancos e roxos), boca (sorriso, sorrisão, séria, língua de fora, surpresa) e detalhes (sardas, pinta, bochecha corada, curativo).
-  - *Cabelo*: 15 cortes (curto, repartido de lado, espetado, moicano, longo, chanel, coque, rabo de cavalo, maria-chiquinha, tranças, cacheado, black power, com entradas, calvo e careca; o **calvo** tem o alto da cabeça sem cabelo e cabelo dos lados, e **com entradas** tem a testa subindo nos cantos), 11 cores e **barba e bigode** (por fazer, bigode, cavanhaque, barba cheia), na cor do cabelo. O bigode tem as pontas para cima e a barba contorna a boca, acompanhando o sorriso, a boca aberta ou a língua de fora.
-  - *Roupa*: moletom, camiseta, regata, jaqueta, vestido, terno, toga, farda, jaleco, manto de mago e armadura, com 11 cores, e a cor da calça (7).
+  - *Cabelo*: 17 cortes (curto, repartido de lado, espetado, moicano, degradê, longo, longo ondulado, chanel, coque, rabo de cavalo, maria-chiquinha, tranças, cacheado, black power, com entradas, calvo e careca; o **calvo** tem o alto da cabeça sem cabelo e cabelo dos lados, e **com entradas** tem a testa subindo nos cantos), 11 cores e **barba e bigode** (por fazer, bigode, cavanhaque, barba cheia), na cor do cabelo. O bigode tem as pontas para cima e a barba contorna a boca, acompanhando o sorriso, a boca aberta ou a língua de fora.
+  - *Roupa*: moletom, camiseta, blusa listrada, camisa social, regata, jaqueta, vestido, terno, toga, farda, jaleco, manto de mago e armadura, com 11 cores, e a cor da calça (7). **Nos pés**: tênis branco, tênis colorido, bota, sapato social, chinelo ou o que combina com a roupa (o padrão).
   - *Óculos*: redondo, quadrado, meia armação, escuro, coração, monóculo e visor, com 8 cores de armação. Combinam com qualquer chapéu.
-  - *Acessórios*: na cabeça (boné, gorro, capelo de formatura, coroa, tiara, chapéu de mago, capacete viking, fone, laço, flor, orelhas de gato, auréola, faixa), no pescoço e nas costas (cachecol, medalha, gravata-borboleta, colar, capa de herói, mochila) e na mão (livro, Vade Mecum, lápis gigante, marca-texto, café, diploma, troféu, espada, cajado).
+  - *Acessórios*: na cabeça (boné, gorro, capelo de formatura, coroa, tiara, chapéu de mago, capacete viking, fone, laço, flor, orelhas de gato, auréola, faixa), no pescoço e nas costas (cachecol, medalha, gravata-borboleta, colar, capa de herói, mochila) e na mão (livro, Vade Mecum, prancheta, lápis gigante, marca-texto, café, diploma, troféu, celular, espada, cajado).
 - O desenho tem o dobro de pixels: olhos grandes estilo chibi (íris em degradê, pupila, brilho e faísca), sobrancelhas, mechas de brilho no cabelo, punho nas mangas, brilho nos sapatos e contorno fino.
   - *Sombreamento de pixel art*: a luz vem da esquerda e de cima, com tons mais quentes no claro e mais frios (puxando para o azul) na sombra, como nos jogos. Cada parte (cabelo, rosto, roupa, calça) ganha volume sozinha, há sombra onde uma peça encosta na outra, um leve contorno de luz azul do lado direito e brilho no metal (coroa, armadura, espada). O contorno é escuro em cima e à esquerda e mais suave embaixo e à direita.
   - *Cenários*: **Biblioteca** (estantes de livros com vasinhos, luminárias e poeira dourada no ar), **Floresta** (céu com nuvens, morros e pinheiros ao longe, árvores na frente, flores, borboleta e folhas caindo), **Noite na cidade** (lua com halo, estrelas que piscam, estrela cadente, prédios com janelas que acendem e apagam e poste com luz), **Castelo** (pedras com musgo, estandartes e tochas com faíscas) e **Sala de aula** (lousa com giz, relógio com o ponteiro andando e pozinho de giz). Todos são animados.

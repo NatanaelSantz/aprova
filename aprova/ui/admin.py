@@ -6,6 +6,7 @@ from datetime import datetime
 
 import flet as ft
 
+from .. import instrutor
 from .. import ranking as rk
 from . import comp, metas
 from .tema import FONTE_TITULO
@@ -259,13 +260,14 @@ class TelaAdmin:
     # ------------------------------------------------------------------ usuários
 
     def _usuarios(self) -> ft.Control:
-        _app, c = self.app, self.app.c
+        app, c = self.app, self.app.c
         busca = ft.TextField(
             value=self.filtro,
             hint_text="Procurar por apelido ou concurso",
             prefix_icon=ft.Icons.SEARCH,
             dense=True,
             border_radius=10,
+            width=min(440, (app.page.width or 480) - 32),
             on_change=lambda e: self._filtrar(e.control.value),
         )
         lista = ft.Column(spacing=0)
@@ -315,6 +317,8 @@ class TelaAdmin:
         selos: list[ft.Control] = []
         if admin:
             selos.append(comp.pilula("admin", c["tinta_suave"], c["tinta"], tamanho=11))
+        if u.get("instrutor") is not None:
+            selos.append(comp.pilula(instrutor.titulo_do(u["instrutor"]), c["marca_suave"], c["marca_forte"], ft.Icons.SCHOOL_OUTLINED, 11))
         if u.get("bloqueado"):
             selos.append(comp.pilula("bloqueado", c["erro_suave"], c["erro"], tamanho=11))
         if u.get("voce"):
@@ -336,6 +340,16 @@ class TelaAdmin:
             tooltip="Ações",
             disabled=bool(u.get("voce")),
             items=[
+                ft.PopupMenuItem(
+                    content="Mudar o selo de instrutor" if u.get("instrutor") is not None else "Tornar instrutor",
+                    icon=ft.Icons.SCHOOL_OUTLINED,
+                    on_click=lambda e, u=u: self._dialogo_instrutor(u),
+                ),
+                *(
+                    [ft.PopupMenuItem(content="Tirar de instrutor", icon=ft.Icons.PERSON_REMOVE_OUTLINED, on_click=lambda e, u=u: app.page.run_task(self._acao, "tirar_instrutor", u))]
+                    if u.get("instrutor") is not None
+                    else []
+                ),
                 ft.PopupMenuItem(
                     content="Tirar de administrador" if admin else "Tornar administrador",
                     icon=ft.Icons.REMOVE_MODERATOR_OUTLINED if admin else ft.Icons.ADD_MODERATOR_OUTLINED,
@@ -359,6 +373,42 @@ class TelaAdmin:
             border=ft.Border.only(bottom=ft.BorderSide(1, c["borda"])),
         )
 
+    def _dialogo_instrutor(self, u: dict) -> None:
+        """Libera alguém para recomendar concursos, com a matéria que aparece do lado do nome."""
+        app, c = self.app, self.app.c
+        area = ft.TextField(label="Matéria ou curso (opcional)", hint_text="Ex.: Português", value=(u.get("instrutor") or {}).get("area", ""), max_length=instrutor.MAX_AREA,
+                            border_radius=10, dense=True, autofocus=True, on_submit=lambda e: app.page.run_task(salvar, e))
+        aviso = ft.Container()
+        atual = u.get("instrutor") or {}
+        titulo = ft.Dropdown(label="Como aparece", value=atual.get("titulo") or instrutor.TITULOS[0], options=[ft.DropdownOption(key=t, text=t) for t in instrutor.TITULOS],
+                             border_radius=10, dense=True, width=170)
+
+        async def salvar(e):
+            try:
+                await app.em_segundo_plano(self.r.definir_instrutor, u["id"], area.value or "", titulo.value or instrutor.TITULOS[0])
+            except rk.ErroRanking as ex:
+                aviso.content = comp.aviso(str(ex), c, "erro")
+                app.page.update()
+                return
+            app.page.pop_dialog()
+            app.msg(f"{u['apelido']} já pode recomendar concursos para as turmas em que está.")
+            self.usuarios = await app.em_segundo_plano(self.r.usuarios)
+            self._redesenhar()
+
+        app.page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text(f"{u['apelido']}: liberar para recomendar", font_family=FONTE_TITULO, size=21),
+                content=ft.Container(
+                    ft.Column([comp.apagado("O instrutor recomenda concursos para as turmas em que está. As recomendações aparecem no Início dos alunos, em Concursos e na conversa do grupo, "
+                                            "e o nome ganha este selo:", c, 13.5),
+                               ft.Row([titulo, ft.Container(area, expand=True)], spacing=10, vertical_alignment=ft.CrossAxisAlignment.START) if app.largo
+                               else ft.Column([titulo, area], spacing=10, tight=True), aviso], spacing=14, tight=True),
+                    width=min(460, (app.page.width or 500) - 48),
+                ),
+                actions=[ft.TextButton("Cancelar", on_click=lambda e: app.page.pop_dialog()), comp.botao("Salvar", lambda e: app.page.run_task(salvar, e), ft.Icons.CHECK)],
+            )
+        )
+
     async def _acao(self, tipo: str, u: dict):
         app = self.app
         try:
@@ -366,6 +416,9 @@ class TelaAdmin:
                 novo = "aluno" if u.get("papel") == "admin" else "admin"
                 await app.em_segundo_plano(self.r.definir_papel, u["id"], novo)
                 app.msg(f"{u['apelido']} agora é {'administrador' if novo == 'admin' else 'aluno'}.")
+            elif tipo == "tirar_instrutor":
+                await app.em_segundo_plano(self.r.definir_instrutor, u["id"], None)
+                app.msg(f"{u['apelido']} não recomenda mais concursos. O que já tinha recomendado vira uma mensagem comum no grupo.")
             elif tipo == "foto":
                 await app.em_segundo_plano(self.r.tirar_foto_de, u["id"])
                 app.msg(f"A foto de perfil de {u['apelido']} foi apagada. O personagem continua.")

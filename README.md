@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img alt="Versão 1.35.0" src="https://img.shields.io/badge/vers%C3%A3o-1.35.0-2340A8">
+  <img alt="Versão 1.36.0" src="https://img.shields.io/badge/vers%C3%A3o-1.36.0-2340A8">
   <img alt="Python 3.12 e 3.13" src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-3776AB?logo=python&logoColor=white">
   <img alt="Flet" src="https://img.shields.io/badge/Flet-1.0-02569B?logo=flutter&logoColor=white">
   <img alt="Supabase" src="https://img.shields.io/badge/Supabase-plano%20gr%C3%A1tis-3ECF8E?logo=supabase&logoColor=white">
@@ -231,7 +231,7 @@ aprova/
   ia.py           recursos opcionais com a API do Claude
 supabase/         ranking.sql: tabelas, papéis e regras de acesso do servidor
 docs/             site no GitHub Pages (página do app, do convite, versao.json) e o guia completo
-ferramentas/      nova_versao.py (publicar atualização), conferir_sites.py, abertura e instalação do Python
+ferramentas/      nova_versao.py (publicar atualização), conferir_sites.py, tiras_site.py (bonecos do site), abertura e instalação do Python
 iniciar.pyw       abre o app sem console e instala o que faltar
 tests/            testes, servidor falso do Supabase e capturas de tela
 ```
@@ -241,6 +241,7 @@ python -m pip install -r requirements.txt
 python main.py                      # abre o app
 python -m pytest -q tests           # testes (sem internet)
 python tests/servidor_falso.py 8788 # servidor falso com 6 pessoas e um grupo de exemplo
+python tests/ponta_a_ponta.py       # abre o app de verdade numa tela virtual, clica, digita e fotografa (Linux; ver o começo do arquivo)
 ```
 
 As regras do servidor também podem ser testadas num PostgreSQL de verdade:
@@ -252,6 +253,7 @@ As regras do servidor também podem ser testadas num PostgreSQL de verdade:
 
 | Versão | O que chegou |
 |---|---|
+| **1.36.0** | **Instrutores recomendam concursos** (o administrador libera em Admin → Usuários): a turma vê num cartão no Início, em Concursos → Recomendados e no grupo; **personagem redesenhado**: itens, roupas, cabelos e braços com muito mais detalhe, calçados, degradê, longo ondulado, camisa social, blusa listrada, celular e prancheta, e o criador mostra a miniatura de cada opção; campos e abas do celular mais limpos |
 | **1.35.0** | **Salário e inscrição de cada cargo**: ao abrir um concurso, a faixa de salário e a tabela dos cargos com vagas, escolaridade, salário e o valor da inscrição de cada um (a taxa sai do nível do cargo); vídeo das novidades com a barra de progresso certa |
 | **1.34.0** | **Valor da inscrição** no texto de cada concurso (a taxa para fazer a prova); **Pedir para criarem o personagem** (Admin → Personagens): quem está com o boneco sorteado recebe um convite; site repaginado com mais animações |
 | **1.33.0** | **Vídeo das novidades** no site (as funções novas e um lembrete das que você já tem) e **aviso dentro do app**: o seu personagem conta numa janela, uma vez, e um cartão no Início leva ao vídeo |

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import flet as ft
 
@@ -369,13 +370,17 @@ class TelaGrupos:
             info.append(comp.apagado(f"{n} membro{'s' if n != 1 else ''}", c, 13))
         pilulas = []
         if g.get("visitante"):
-            pilulas.append(comp.pilula("Admin visitando", c["marca_suave"], c["marca"], ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, 11.5))
+            pilulas.append(comp.pilula("Admin visitando", c["marca_suave"], c["marca_forte"], ft.Icons.ADMIN_PANEL_SETTINGS_OUTLINED, 11.5))
         elif g.get("modero"):
             pilulas.append(comp.pilula("Você modera", c["tinta_suave"], c["tinta"], ft.Icons.SHIELD_OUTLINED, 11.5))
         menu = [
             ft.PopupMenuItem(content="Convidar pessoas (link)", icon=ft.Icons.SHARE_OUTLINED, on_click=lambda e: dialogo_convidar(app, g)),
             ft.PopupMenuItem(content="Copiar só o código", icon=ft.Icons.CONTENT_COPY, on_click=lambda e: app.page.run_task(self._copiar, g["codigo"])),
         ]
+        if self.r.eh_instrutor and not g.get("visitante"):
+            from .recomendados import dialogo
+
+            menu.insert(0, ft.PopupMenuItem(content="Recomendar um concurso", icon=ft.Icons.SCHOOL_OUTLINED, on_click=lambda e: dialogo(app, codigo=g["codigo"])))
         if not g.get("visitante"):
             menu.append(ft.PopupMenuItem(content="Sair do grupo", icon=ft.Icons.LOGOUT, on_click=lambda e: self._confirmar_sair(g)))
         if g.get("modero") and (g.get("criado_por") == self.r.usuario_id or self.r.eh_admin):
@@ -459,9 +464,12 @@ class TelaGrupos:
         if self.aba == "membros" and self.duas_colunas:
             self.aba = "conversa"
         curto = self.app.largura < 700
+        if curto:  # celular: todas as abas à vista (a barra segmentada cortava "Membros")
+            return comp.abas_chips([(k, "Planos" if k == "planos" else v) for k, v in abas], self.aba,
+                                   lambda k: self._trocar_aba(SimpleNamespace(control=SimpleNamespace(selected=[k]))), self.app.c, justo=True)
         botao = ft.SegmentedButton(
             selected=[self.aba],
-            segments=[ft.Segment(value=k, label=ft.Text("Planos" if curto and k == "planos" else v)) for k, v in abas],
+            segments=[ft.Segment(value=k, label=ft.Text(v)) for k, v in abas],
             show_selected_icon=False,
             on_change=self._trocar_aba,
         )
@@ -848,6 +856,11 @@ class TelaGrupos:
         linha = [ft.Text(m.get("apelido") or "?", size=nome_tamanho, weight=ft.FontWeight.W_700, color=c["texto"])]
         if m.get("meu"):
             linha.append(comp.pilula("você", c["tinta_suave"], c["tinta"], tamanho=10.5))
+        from .recomendados import selo_instrutor
+
+        selo = selo_instrutor(self.app, m.get("autor"))
+        if selo is not None:
+            linha.append(selo)
         linha.append(comp.apagado(quando_texto(m.get("criado_em")) + (" · editada" if m.get("editado_em") else ""), c, 12.5))
         return linha
 
@@ -866,7 +879,7 @@ class TelaGrupos:
             desenho = self.visor.anexos(p.get("anexos") or [], lado_adesivo=lado) or ft.Container()
         linha = self._linha_autor(p)
         if p.get("fixado"):
-            linha.append(comp.pilula("Fixada", c["marca_suave"], c["marca"], ft.Icons.PUSH_PIN, 11))
+            linha.append(comp.pilula("Fixada", c["marca_suave"], c["marca_forte"], ft.Icons.PUSH_PIN, 11))
         filhos: list[ft.Control] = [
             ft.Row(
                 [
@@ -931,7 +944,8 @@ class TelaGrupos:
             return self._cartao_figurinha(p, g)
         app, c = self.app, self.app.c
         tipo = p.get("tipo") or "conversa"
-        nome_tipo = rk.TIPOS_FORUM.get(tipo, ("Conversa", ""))[0]
+        rec = p.get("recomendacao")
+        nome_tipo = "Concurso recomendado" if rec else rk.TIPOS_FORUM.get(tipo, ("Conversa", ""))[0]
         linha_autor = self._linha_autor(p)
         topo = ft.Row(
             [
@@ -940,7 +954,7 @@ class TelaGrupos:
                     [
                         ft.Row(linha_autor, spacing=8, wrap=True, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Row(
-                            ([comp.pilula("Fixada", c["marca_suave"], c["marca"], ft.Icons.PUSH_PIN, 11)] if p.get("fixado") else [])
+                            ([comp.pilula("Fixada", c["marca_suave"], c["marca_forte"], ft.Icons.PUSH_PIN, 11)] if p.get("fixado") else [])
                             + ([comp.pilula(nome_tipo, c["sup2"], c["texto2"], ICONES_TIPO.get(tipo), 11)] if tipo != "conversa" else []),
                             spacing=6,
                         )
@@ -956,11 +970,15 @@ class TelaGrupos:
             vertical_alignment=ft.CrossAxisAlignment.START,
         )
         corpo: list[ft.Control] = [topo]
-        if p.get("titulo"):
+        if rec:
+            from .recomendados import corpo_do_post
+
+            corpo += corpo_do_post(self, p)
+        elif p.get("titulo"):
             corpo.append(ft.Text(p["titulo"], size=16, weight=ft.FontWeight.W_600, color=c["texto"]))
         if p.get("plano"):
             corpo.append(self._resumo_plano(p["plano"]))
-        if p.get("texto"):
+        if p.get("texto") and not rec:
             corpo.append(ft.Text(p["texto"], size=14.5, color=c["texto"], selectable=True))
             links = URL.findall(p["texto"])
             if links:
@@ -1004,6 +1022,7 @@ class TelaGrupos:
         pode = not g.get("visitante")
         util = ft.TextButton(
             f"Útil · {p['uteis']}" if p.get("uteis") else "Útil",
+            visible=not p.get("recomendacao"),  # na recomendação, o "Tenho interesse" faz esse papel
             icon=ft.Icons.THUMB_UP if p.get("util_meu") else ft.Icons.THUMB_UP_OUTLINED,
             style=ft.ButtonStyle(color=c["tinta"] if p.get("util_meu") else c["texto2"], shape=comp.forma(8)),
             on_click=(lambda e: app.page.run_task(self._util, p)) if pode else None,
@@ -1391,7 +1410,7 @@ class TelaGrupos:
         if plano.get("semanas"):
             info.append(comp.pilula(f"{plano['semanas']} semanas", c["sup2"], c["texto2"], ft.Icons.FLAG_OUTLINED, 11.5))
         if plano.get("concurso"):
-            info.append(comp.pilula(plano["concurso"], c["marca_suave"], c["marca"], ft.Icons.CAMPAIGN_OUTLINED, 11.5))
+            info.append(comp.pilula(plano["concurso"], c["marca_suave"], c["marca_forte"], ft.Icons.CAMPAIGN_OUTLINED, 11.5))
         linhas = []
         for d in discs:
             h = float(d.get("horas") or 0)
@@ -1511,6 +1530,10 @@ class TelaGrupos:
             selos = []
             if m["criador"]:
                 selos.append(comp.pilula("criou o grupo", c["tinta_suave"], c["tinta"], tamanho=10.5))
+            from .recomendados import selo_instrutor
+
+            if (selo := selo_instrutor(self.app, m.get("usuario_id"))) is not None:
+                selos.append(selo)
             if m["voce"]:
                 selos.append(comp.pilula("você", c["sup2"], c["texto2"], tamanho=10.5))
             itens.append(

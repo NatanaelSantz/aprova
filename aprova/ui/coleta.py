@@ -191,7 +191,7 @@ def _mostrar_escolha(app, dlg, corpo, plano: coleta.Plano, largura, altura_lista
         elif it.gabarito:
             selo = comp.pilula("com gabarito", c["sup2"], c["texto2"])
         else:
-            selo = comp.pilula("sem gabarito", c["marca_suave"], c["marca"])
+            selo = comp.pilula("sem gabarito", c["marca_suave"], c["marca_forte"])
         linha = ft.Container(
             ft.Row(
                 [cx, ft.Text(it.cargo, size=14.5, color=c["texto"], expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS), selo],

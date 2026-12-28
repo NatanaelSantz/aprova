@@ -249,6 +249,12 @@ def cartao(app) -> ft.Control | None:
         spacing=2,
         expand=True,
     )
+    if not app.largo:  # celular: o "Mudar" vai para o canto de cima, para a frase ter a largura toda
+        contador.width = 78
+        texto.controls[0] = ft.Row([ft.Container(comp.apagado("Meu concurso", c, 12.5), expand=True),
+                                    ft.IconButton(ft.Icons.EDIT_OUTLINED, tooltip="Mudar", icon_size=17, icon_color=c["tinta"], width=30, height=30, padding=0,
+                                                  on_click=lambda e: abrir_dialogo(app))], spacing=4)
+        return comp.bloco(ft.Row([contador, texto], spacing=14, vertical_alignment=ft.CrossAxisAlignment.START), c, padding=14)
     return comp.bloco(ft.Row([contador, texto, editar], spacing=18, vertical_alignment=ft.CrossAxisAlignment.CENTER), c, padding=16)
 
 

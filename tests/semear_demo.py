@@ -28,7 +28,7 @@ def main():
     hoje = date.today()
     for dias_atras in range(55, -1, -1):
         d = hoje - timedelta(days=dias_atras)
-        if d.weekday() == 6 or random.random() < 0.18:
+        if dias_atras and (d.weekday() == 6 or random.random() < 0.18):  # hoje sempre tem estudo
             continue
         minutos = random.choice([35, 50, 70, 95, 120, 150])
         if dias_atras == 0:

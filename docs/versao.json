@@ -1,11 +1,13 @@
 {
-  "versao": "1.35.0",
-  "data": "15/11/2026",
+  "versao": "1.36.0",
+  "data": "28/12/2026",
   "notas": [
-    "Ao abrir um concurso: a faixa de salário e a tabela dos cargos, com vagas, escolaridade, salário e o valor da inscrição de cada um.",
-    "Vídeo das novidades: a barra de progresso acompanha o vídeo e o final ficou mais limpo."
+    "Instrutores recomendam concursos: a turma vê num cartão no Início, em Concursos → Recomendados e no grupo (o administrador libera em Admin → Usuários).",
+    "Personagem redesenhado: itens, roupas e cabelos com muito mais detalhe, calçados, degradê, longo ondulado, camisa social, blusa listrada, celular e prancheta.",
+    "No criador do personagem, cada opção mostra uma miniatura do seu boneco.",
+    "Aceno, pulo e dança com braços de verdade (antes sobrava uma mão na cintura) e abas do celular sem cortar."
   ],
-  "zip": "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v1.35.0.zip",
+  "zip": "https://github.com/NatanaelSantz/aprova/archive/refs/tags/v1.36.0.zip",
   "destaque": {
     "id": "video-novidades-1-33",
     "titulo": "Tem vídeo novo no Aprova!",

@@ -413,7 +413,7 @@ def dialogo_conta(app) -> None:
     apelido = ft.TextField(label="Apelido", value=r.apelido, dense=True, border_radius=10, max_length=24)
     concurso = ft.TextField(label="Concurso", dense=True, border_radius=10)
     msg = ft.Container()
-    papel = "Administrador" if r.eh_admin else "Aluno"
+    papel = r.nome_do_papel
     novo_email = ft.TextField(label="E-mail", dense=True, border_radius=10, keyboard_type=ft.KeyboardType.EMAIL, value=r.aj.get("ranking_email_pendente", "") or None)
     nova_senha = ft.TextField(label="Senha (mínimo 6)", dense=True, border_radius=10, password=True, can_reveal_password=True)
     msg_proteger = ft.Container()

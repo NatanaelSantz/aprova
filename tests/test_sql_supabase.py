@@ -427,3 +427,31 @@ def test_simulado_da_turma(db):
     assert db.como(C).q("delete from simulados_turma where id = %s returning id", (sid,)) == []
     db.como(B).q("delete from simulados_turma where id = %s", (sid,))
     assert db.como(None).q("select count(*) from resultados_turma where simulado_id = %s", (sid,)) == [(0,)]
+
+
+def test_instrutor_e_concurso_recomendado(db):
+    """1.36: sem SQL novo. O instrutor fica na config (só o admin escreve) e a recomendação é uma mensagem do grupo."""
+    import json
+
+    from aprova import instrutor
+    from aprova.pci import Concurso
+
+    chave = instrutor.chave_de(C)
+    assert "row-level security" in db.como(C).falha("insert into config (chave, valor) values (%s, %s)", (chave, instrutor.valor_de("Português")))  # ninguém se libera sozinho
+    db.como(A).q("insert into config (chave, valor) values (%s, %s)", (chave, instrutor.valor_de("x" * 80, "Instrutora")))
+    lidos = db.como(B).q("select chave, valor from config where chave like 'inst_%%'")
+    assert instrutor.ler_lista([{"chave": k, "valor": v} for k, v in lidos]) == {C: {"titulo": "Instrutora", "area": "x" * 40}}
+    # a maior recomendação possível cabe na mensagem (plano de até 4000 letras, título de até 120)
+    grande = Concurso(nome="Ç" * 200, url="https://www.pciconcursos.com.br/noticias/" + "a" * 190, uf="SP", vagas="9" * 80, salario="R" * 90, cargos="Ã" * 400, nivel="N" * 90,
+                      prazo="p" * 90, prazo_fim="2027-01-10", prazo_inicio="2026-12-01")
+    msg = instrutor.montar(grande, "é" * 500, [m for m, _ in instrutor.MOTIVOS])
+    db.como(B).q("insert into grupos (codigo, nome, criado_por) values ('TURMA-REC', 'Turma', %s)", (B,))
+    db.como(B).q("insert into membros (codigo, usuario_id) values ('TURMA-REC', %s)", (B,))
+    db.como(C).q("select * from entrar_no_grupo('TURMA-REC')")
+    db.como(C).q("insert into forum_posts (codigo, autor, tipo, titulo, texto, plano) values ('TURMA-REC', %s, 'material', %s, %s, %s)",
+                 (C, msg["titulo"], msg["texto"], json.dumps(msg["plano"])))
+    linhas = db.como(B).q("select autor::text, plano from forum_feed where codigo = 'TURMA-REC' and tipo = 'material' and plano is not null")
+    assert linhas[0][0] == C and instrutor.ler_plano(linhas[0][1])["concurso"].url == grande.url
+    assert db.como(D).q("select id from forum_feed where codigo = 'TURMA-REC'") == []  # quem não é da turma não vê
+    db.como(A).q("delete from config where chave = %s", (chave,))
+    assert db.como(B).q("select chave from config where chave like 'inst_%%'") == []

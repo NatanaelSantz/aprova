@@ -118,6 +118,7 @@ class App:
         self._moldura: ft.Container | None = None
         self._comunicados: tuple[float, list] = (0.0, [])
         self._novidades: tuple[float, dict] = (0.0, {})
+        self._recomendacoes: tuple[float, list] = (0.0, [])  # concursos recomendados pelos instrutores
         self.nomes_grupos: dict[str, str] = {}
         self._pausa_task = None
         self._ultima_atividade = time.time()
@@ -210,6 +211,7 @@ class App:
         self.conta_id = conta_id
         self.aj = config.Ajustes(pasta / "ajustes.json")
         self.db = banco_em(pasta / "aprova.db")
+        self._recomendacoes = (0.0, [])  # as de uma conta não aparecem na outra
         if hasattr(self, "telas"):
             self.telas.clear()
 
@@ -369,7 +371,7 @@ class App:
         c = self.c
         logado = self.ranking.logado
         nome = self.nome_exibicao or "Visitante"
-        papel = "Administrador" if self.ranking.eh_admin else ("Aluno" if logado else "Sem conta")
+        papel = self.ranking.nome_do_papel if logado else "Sem conta"
         from .personagem import abrir_criador, meu_busto
 
         avatar = meu_busto(self, 38) or ft.Container(
@@ -428,6 +430,25 @@ class App:
             lista = self._comunicados[1]
         self._comunicados = (time.time(), lista)
         return lista
+
+    async def carregar_recomendacoes(self, forcar: bool = False) -> list[dict]:
+        """Concursos que os instrutores recomendaram para as minhas turmas (guardado por 5 minutos)."""
+        if not (self.ranking.configurado and self.ranking.logado):
+            return []
+        if not forcar and self._recomendacoes[0] and time.time() - self._recomendacoes[0] < 300:
+            return self._recomendacoes[1]
+        era = self.ranking.eh_instrutor
+        try:
+            lista = await self.em_segundo_plano(self.ranking.recomendacoes)
+            self._recomendacoes = (time.time(), lista)
+        except Exception as e:  # noqa: BLE001 - sem internet ou servidor antigo: fica o que já tinha
+            config.registrar(f"recomendações: {type(e).__name__}: {e}")
+        if self.ranking.eh_instrutor != era and self.foco is None:
+            self.montar()  # acabou de virar (ou deixou de ser) instrutor: o menu e os botões mudam
+        return self._recomendacoes[1]
+
+    def recomendacoes_cache(self) -> list[dict]:
+        return self._recomendacoes[1]
 
     def novidades_grupos(self) -> dict:
         """Mensagens novas por grupo (desde a última visita), da última consulta."""
@@ -674,8 +695,17 @@ class App:
         elif nome == "buscar":
             self.ir("provas", termo=arg)
         elif nome == "aba":
+            self._tela("concursos")._trocar_aba(arg)
+        elif nome == "recomendar":
+            # janela do instrutor; com um número, já escolhe esse concurso da lista de abertos
+            from . import recomendados
+
             t = self._tela("concursos")
-            t._trocar_aba(type("E", (), {"control": type("C", (), {"selected": [arg]})()})())
+            for _ in range(40):
+                if t.abertos.get(t.regiao) or not arg:
+                    break
+                await asyncio.sleep(0.5)
+            recomendados.dialogo(self, (t.abertos.get(t.regiao) or [None])[int(arg)] if arg else None)
         elif nome == "caderno":
             from .. import fontes as _f
             from .provas import importar_achado
@@ -878,6 +908,9 @@ class App:
             abrir_criador(self, aba=arg or "corpo")
         elif nome == "admin":
             self.ir("admin", aba=arg or "geral")
+        elif nome == "tornar_instrutor":
+            t = self._tela("admin")
+            t._dialogo_instrutor(next(u for u in t.usuarios if u["apelido"] == arg))
         elif nome == "admin_personagem":
             # abre o personagem de alguém na área do admin (arg = apelido)
             t = self._tela("admin")

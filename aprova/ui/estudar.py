@@ -586,7 +586,7 @@ class TelaEstudar:
             pills.append(comp.pilula("cartão-resposta", c["tinta_suave"], c["tinta"]))
         if p["n_questoes"] and p.get("n_gabarito", 0) < p["n_questoes"]:
             falta = "sem gabarito" if not p.get("n_gabarito") else f"gabarito {p['n_gabarito']}/{p['n_questoes']}"
-            pills.append(comp.pilula(falta, c["marca_suave"], c["marca"], ft.Icons.WARNING_AMBER_ROUNDED))
+            pills.append(comp.pilula(falta, c["marca_suave"], c["marca_forte"], ft.Icons.WARNING_AMBER_ROUNDED))
         if p.get("melhor") is not None:
             pills.append(comp.pilula(f"melhor: {p['melhor'] * 100:.0f}%", c["ok_suave"], c["ok"]))
 

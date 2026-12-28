@@ -7,6 +7,8 @@ contraste suave, para longas sessões de estudo.
 
 from __future__ import annotations
 
+import functools
+
 import flet as ft
 
 FONTE_TITULO = "Fraunces"
@@ -34,6 +36,7 @@ PALETAS: dict[str, dict[str, str]] = {
         "erro": "#B83A33",
         "erro_suave": "#FAE6E3",
         "marca": "#C98E12",
+        "marca_forte": "#8A5E00",
         "marca_suave": "#FCF0D2",
         "destaque": "#FFE16A",
         "sobre_destaque": "#3A2C00",
@@ -54,6 +57,7 @@ PALETAS: dict[str, dict[str, str]] = {
         "erro": "#A14335",
         "erro_suave": "#F1DAC8",
         "marca": "#A87414",
+        "marca_forte": "#785208",
         "marca_suave": "#F1E0B8",
         "destaque": "#F2D46B",
         "sobre_destaque": "#3A2E20",
@@ -74,6 +78,7 @@ PALETAS: dict[str, dict[str, str]] = {
         "erro": "#F08077",
         "erro_suave": "#3A2020",
         "marca": "#F0C04E",
+        "marca_forte": "#F0C04E",
         "marca_suave": "#3A311D",
         "destaque": "#5E4D12",
         "sobre_destaque": "#FFE9A3",
@@ -85,6 +90,24 @@ NOMES_TEMA = {"claro": "Claro", "sepia": "Sépia (leitura)", "escuro": "Escuro"}
 
 def paleta(nome: str) -> dict[str, str]:
     return PALETAS.get(nome, PALETAS["claro"])
+
+
+def _campo_com_traco(classe) -> None:
+    """Campo com cantos arredondados e sem cor de borda sai com um traço preto grosso no Flet. Aqui todo campo ganha o
+    traço do tema (e o azul quando está com o cursor), sem precisar repetir as cores em cada tela."""
+    original = classe.__init__
+
+    @functools.wraps(original)
+    def iniciar(self, *args, **kw):
+        kw.setdefault("border_color", ft.Colors.TERTIARY)
+        kw.setdefault("focused_border_color", ft.Colors.PRIMARY)
+        original(self, *args, **kw)
+
+    classe.__init__ = iniciar
+
+
+for _classe in (ft.TextField, ft.Dropdown):
+    _campo_com_traco(_classe)
 
 
 def tema_flet(nome: str) -> ft.Theme:
@@ -126,6 +149,7 @@ def tema_flet(nome: str) -> ft.Theme:
             on_surface_variant=c["texto2"],
             outline=c["borda"],
             outline_variant=c["borda"],
+            tertiary=c["traco"],  # o traço dos campos de texto e das listas (ver _campo_com_traco)
             error=c["erro"],
             surface_container=c["sup"],
             surface_container_low=c["sup"],
