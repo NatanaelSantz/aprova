@@ -4,7 +4,7 @@
 
 Passa por: primeira abertura, atualização leve baixada sozinha, entrar nela pelo botão, versão que não abre (volta
 sozinha), app guardado na memória do Android, e o APK inteiro baixado e instalado por dentro do app.
-As fotos e o registro ficam em SAIDA/fotos.
+As fotos e o registro ficam em SAIDA/fotos; as fotos também saem pequenas no registro da execução (linhas FOTO).
 """
 
 from __future__ import annotations
@@ -43,7 +43,19 @@ def foto(nome: str) -> None:
     numero += 1
     png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
     (FOTOS / f"{numero:02d}-{nome}.png").write_bytes(png)
-    print(f"  foto {numero:02d}-{nome}", flush=True)
+    try:
+        import base64
+        import io
+
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(png)).convert("RGB")
+        im.thumbnail((400, 900))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=70)
+        print(f"FOTO {numero:02d}-{nome} {base64.b64encode(buf.getvalue()).decode()}", flush=True)
+    except Exception as e:  # noqa: BLE001 - sem o Pillow, ficam só no artefato
+        print(f"  foto {numero:02d}-{nome} ({e!r})", flush=True)
 
 
 def itens() -> list[tuple[str, tuple[int, int]]]:
@@ -153,7 +165,11 @@ def passos() -> None:
     abrir()
     conferir("abre pela primeira vez", no_app(150), f"{time.time() - t0:.0f} s")
     foto("primeira-abertura")
-    tocar("Usar sem conta")
+    for _ in range(4):  # o botão fica no fim da tela de entrada
+        if tocar("Usar sem conta", espera=4):
+            break
+        shell("input swipe 540 1800 540 600 300")
+        time.sleep(1.5)
     time.sleep(6)
     foto("depois-do-login")
     print("  tela:", [t for t, _ in itens()][:30], flush=True)
@@ -193,7 +209,34 @@ def passos() -> None:
     time.sleep(12)
     conferir("não insiste na versão quebrada", not ler_json("atualizacao/pronta.json"))
 
-    # 4) APK inteiro (a base mudou)
+    # 4) versão que carrega, mas não monta a tela: o app reabre sozinho na anterior
+    site(versao="90.0.3", zip=zip_.format("90.0.3"), base_celular=1)
+    fechar()
+    abrir()
+    ate(lambda: ler_json("atualizacao/pronta.json").get("versao") == "90.0.3", 90)
+    fechar()
+    abrir()
+    conferir("versão que não monta a tela: volta sozinho", ate(lambda: ler_json("atualizacao/pular.json").get("versao") == "90.0.3", 60) and no_app(60))
+    foto("voltou-de-novo")
+
+    # 5) o Android guardou o app na memória: ao abrir de novo, ele percebe e entra na versão nova
+    site(versao="90.0.4", zip=zip_.format("90.0.4"), base_celular=1)
+    fechar()
+    abrir()
+    ate(lambda: ler_json("atualizacao/pronta.json").get("versao") == "90.0.4", 90)
+    time.sleep(3)
+    antes = pid()
+    for _ in range(3):
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1.5)
+        if PACOTE not in shell("dumpsys activity activities | grep topResumedActivity"):
+            break
+    print("  depois do Voltar: processo", pid(), shell("dumpsys activity activities | grep topResumedActivity").strip()[:120], flush=True)
+    abrir()
+    conferir("entra na versão nova ao abrir de novo", ate(lambda: confirmada("90.0.4"), 60), f"processo {antes} -> {pid()}")
+    foto("versao-90-0-4")
+
+    # 6) APK inteiro (a base mudou)
     site(versao="92.0.0", zip=zip_.format("92.0.0"), base_celular=2)
     fechar()
     abrir()
@@ -268,6 +311,9 @@ def main() -> int:
     (FOTOS / "aprova.log").write_text(ler("aprova.log"), encoding="utf-8")
     (FOTOS / "console.log").write_text(shell(f"cat /data/data/{PACOTE}/cache/console.log"), encoding="utf-8")
     (FOTOS / "logcat.txt").write_text(adb("logcat", "-d", espera=120), encoding="utf-8")
+    print("\n--- aprova.log\n" + ler("aprova.log")[-6000:], flush=True)
+    logcat = (FOTOS / "logcat.txt").read_text(encoding="utf-8")
+    print("--- logcat\n" + "\n".join(x for x in logcat.splitlines() if re.search(r"FATAL|AndroidRuntime|jnius|Fatal signal|Traceback|ActivityTaskManager: (START|Force)", x))[-9000:], flush=True)
     ruins = [n for n, ok, _ in resultado if not ok]
     print(f"\n{len(resultado) - len(ruins)} de {len(resultado)} conferências passaram", flush=True)
     for n in ruins:

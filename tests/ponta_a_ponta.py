@@ -67,6 +67,12 @@ FLUXOS = [
     ("37-celular-recomendados", C, "ana", "espera:2,ir:concursos,aba:recomendados", ["espera,6", "foto,recomendados"]),
     ("38-celular-recomendar", C, "ana", "espera:2,ir:concursos,espera:3,recomendar:6", ["espera,8", "foto,janela"]),
     ("36-celular-ajustes", C, "natan", "ir:ajustes", ["espera,4", "foto,ajustes"]),
+    ("39-celular-versao-pronta", C, "natan", "espera:2,atualizacao:99.1.0,atualizacao_pronta:99.1.0",
+     ["env,APROVA_SIMULAR_CELULAR=android", "env,APROVA_BASE_CELULAR=1", "env,APROVA_DEMO_BASE=1", "espera,4", "foto,cartao"]),
+    ("40-celular-atualizar-leve", C, "natan", "espera:2,atualizacao:99.1.0,dialogo_atualizacao",
+     ["env,APROVA_SIMULAR_CELULAR=android", "env,APROVA_BASE_CELULAR=1", "env,APROVA_DEMO_BASE=1", "espera,4", "foto,janela"]),
+    ("41-celular-atualizar-apk", C, "natan", "espera:2,atualizacao:99.1.0,dialogo_atualizacao",
+     ["env,APROVA_SIMULAR_CELULAR=android", "env,APROVA_BASE_CELULAR=1", "env,APROVA_DEMO_BASE=2", "espera,4", "foto,janela"]),
 ]
 
 ABRIR = 14  # segundos até a janela estar pronta (Flet + Xvfb, sem placa de vídeo)
@@ -238,6 +244,7 @@ def rodar(fluxo: tuple, numero: int, saida: Path, historico: Path, tentativa: in
     if tamanho == C:
         env["APROVA_TELA_INICIAL"] = "inicio"
     env.pop("WAYLAND_DISPLAY", None)
+    env.update(p[4:].split("=", 1) for p in passos if p.startswith("env,"))
     tela = Tela(numero, tamanho)
     with (pasta / "app.log").open("w") as log:
         app = subprocess.Popen([sys.executable, str(RAIZ / "main.py")], env=env, cwd=RAIZ, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -245,6 +252,8 @@ def rodar(fluxo: tuple, numero: int, saida: Path, historico: Path, tentativa: in
             time.sleep(ABRIR)
             for passo in passos:
                 acao, _, arg = passo.partition(",")
+                if acao == "env":  # já entrou no ambiente antes de abrir
+                    continue
                 if acao == "espera":
                     time.sleep(float(arg))
                 elif acao == "foto":

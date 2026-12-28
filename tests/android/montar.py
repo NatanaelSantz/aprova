@@ -4,7 +4,8 @@
 
 - velho.apk: o Aprova deste código, com a versão 90.0.0 e o endereço de atualização apontando para o computador do teste;
 - Aprova-android.apk: a versão 92.0.0, de outra base (precisa do APK inteiro);
-- leve-90.0.1.zip: atualização leve que funciona; leve-90.0.2.zip: atualização leve que quebra ao abrir.
+- leve-90.0.1.zip e leve-90.0.4.zip: atualizações leves que funcionam;
+- leve-90.0.2.zip: quebra ao carregar; leve-90.0.3.zip: carrega, mas quebra ao montar a primeira tela.
 """
 
 from __future__ import annotations
@@ -69,6 +70,12 @@ def main() -> None:
     trocar(app, r"^class App\b.*:$", 'raise RuntimeError("versão quebrada de propósito")\n\n\nclass App:')
     leve(pasta, saida / "leve-90.0.2.zip")
     app.write_text(inteiro, encoding="utf-8")
+    versao(pasta, "90.0.3", 1)
+    trocar(app, r"^    def iniciar\(self\).*:$", '    def iniciar(self):\n        raise RuntimeError("não monta de propósito")\n\n    def iniciar_de_verdade(self):')
+    leve(pasta, saida / "leve-90.0.3.zip")
+    app.write_text(inteiro, encoding="utf-8")
+    versao(pasta, "90.0.4", 1)
+    leve(pasta, saida / "leve-90.0.4.zip")
 
     versao(pasta, "90.0.0", 1)
     apk(pasta, "90.0.0", 1, saida / "velho.apk")

@@ -149,6 +149,9 @@ def principal_celular():
     async def main(page: ft.Page):
         from aprova import android, atualizar
 
+        if os.environ.get("APROVA_SIMULAR_CELULAR") and os.environ.get("APROVA_JANELA"):  # testes no computador
+            page.window.width, page.window.height = (int(x) for x in os.environ["APROVA_JANELA"].split("x"))
+            page.window.left = page.window.top = 0
         if atualizar.reabrir_para_entrar(config.DATA_DIR):
             # o Android guardou o app velho na memória e a versão nova já está baixada: entra nela antes de desenhar
             android.reiniciar()

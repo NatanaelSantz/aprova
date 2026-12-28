@@ -74,7 +74,7 @@ jobs:
           profile: pixel_6
           disk-size: 6G
           disable-animations: false
-          script: cp -r saida /tmp/teste && python tests/android/roteiro.py /tmp/teste
+          script: pip install -q pillow && cp -r saida /tmp/teste && python tests/android/roteiro.py /tmp/teste
 
       - uses: actions/upload-artifact@v4
         if: always()
