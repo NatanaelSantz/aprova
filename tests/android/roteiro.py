@@ -261,17 +261,18 @@ def passos() -> None:
         tocar("Allow from this source", "Permitir desta fonte", espera=15)
         time.sleep(3)
         foto("instalar-permitido")
-        print("  processo depois de permitir:", pid(), flush=True)
-        shell("input keyevent KEYCODE_BACK")
-        time.sleep(3)
+        conferir("depois de permitir, já oferece atualizar", any(t in ("Update", "Install", "Atualizar") for t, _ in itens()))
+        for _ in range(3):  # a pessoa se perde e volta para o app: o Instalar tem que funcionar de novo
+            shell("input keyevent KEYCODE_BACK")
+            time.sleep(1.5)
+            if PACOTE + "/" in shell("dumpsys activity activities | grep topResumedActivity"):
+                break
+        abrir()
+        time.sleep(4)
+        foto("de-volta-no-app")
+        tocar("Instalar", "Atualizar", espera=20, exato=True)
+        conferir("o Instalar funciona de novo", tem("update this app", 30))
         foto("instalar-2")
-        print("  tela:", [t for t, _ in itens()][:20], flush=True)
-        if not any(t in ("Update", "Install", "Atualizar") for t, _ in itens()):
-            abrir()
-            time.sleep(8)
-            foto("de-volta-no-app")
-            tocar("Instalar", "Atualizar", espera=20, exato=True)
-            time.sleep(4)
     tocar("Update", "Install", "Atualizar", espera=30, exato=True)
     instalada = ate(lambda: "versionName=92.0.0" in shell(f"dumpsys package {PACOTE} | grep versionName"), 120)
     conferir("instala por cima", instalada, shell(f"dumpsys package {PACOTE} | grep versionName").strip())

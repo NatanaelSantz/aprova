@@ -77,7 +77,8 @@ def instalar(arquivo: Path) -> bool:
         Intent = _classe("android.content.Intent")
         abrir = Intent(Intent.ACTION_VIEW)
         abrir.setDataAndType(_classe("android.net.Uri").parse(endereco), TIPO_APK)
-        abrir.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK)
+        # CLEAR_TASK: sem ele, uma segunda tentativa só traz de volta a tela de permissão que ficou aberta
+        abrir.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
         tela.startActivity(abrir)
         return True
     except Exception as e:  # noqa: BLE001
