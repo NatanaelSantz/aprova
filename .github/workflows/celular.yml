@@ -11,6 +11,7 @@ on:
     paths:
       - "aprova/**"
       - "main.py"
+      - "celular.py"
       - "assets/**"
       - "pyproject.toml"
       - ".github/workflows/celular.yml"

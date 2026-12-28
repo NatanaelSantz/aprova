@@ -47,6 +47,7 @@ FLUXOS = [
     ("13b-criador-rosto", D, "natan", "espera:3,personagem:rosto", ["espera,6", "foto,rosto"]),
     ("14-conquistas", D, "natan", "espera:3,personagem:conquistas", ["espera,6", "foto,conquistas"]),
     ("15-ajustes", D, "natan", "ir:ajustes", ["espera,3", "foto,ajustes"]),
+    ("15b-atualizar-computador", D, "natan", "espera:2,atualizacao:99.1.0,dialogo_atualizacao", ["espera,4", "foto,janela"]),
     ("16-admin-usuarios", D, "admin", "espera:4,admin:usuarios", ["espera,6", "foto,usuarios"]),
     ("16b-admin-tornar-instrutor", D, "admin", "espera:4,admin:usuarios,espera:5,tornar_instrutor:Camila R",
      ["espera,9", "texto,Direito", "espera,1", "foto,janela", "clique,898,559", "espera,4", "foto,salvo", "servidor,inst_[a-p]+.*Direito"]),
